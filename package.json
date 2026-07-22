@@ -1,11 +1,11 @@
 {
   "name": "nodeify",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Nodeify - A no-code node-based game engine",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win",
+    "build": "electron-builder --win && node fix-latest-yml.js",
     "build:dir": "electron-builder --win --dir"
   },
   "author": "Nodeify",
