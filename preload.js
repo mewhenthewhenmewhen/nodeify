@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveProject: (data) => ipcRenderer.invoke('save-project', data),
   loadProject: () => ipcRenderer.invoke('load-project'),
   exportJson: (data) => ipcRenderer.invoke('export-json', data),
+  exportGame: (data) => ipcRenderer.invoke('export-game', data),
   getVersion: () => ipcRenderer.invoke('get-version'),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),

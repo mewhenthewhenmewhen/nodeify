@@ -5,6 +5,19 @@ const { autoUpdater } = require('electron-updater');
 
 let mainWindow;
 
+function copyDirSync(src, dest) {
+  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirSync(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -105,6 +118,58 @@ ipcMain.handle('export-json', async (event, data) => {
     return { success: true, path: result.filePath };
   }
   return { success: false };
+});
+
+ipcMain.handle('export-game', async (event, { projectData, settings }) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory', 'createDirectory'],
+    title: 'Export Game To Folder',
+  });
+  if (result.canceled || !result.filePaths.length) return { success: false };
+  const exportDir = path.join(result.filePaths[0], settings.projectName || 'My Game');
+
+  try {
+    if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
+
+    fs.writeFileSync(path.join(exportDir, settings.projectName || 'My Game') + '.nodeify', JSON.stringify(projectData, null, 2));
+
+    const assetsArr = projectData.assets || [];
+    if (assetsArr.length > 0) {
+      const assetsDir = path.join(exportDir, 'assets');
+      if (!fs.existsSync(assetsDir)) fs.mkdirSync(assetsDir, { recursive: true });
+      for (const asset of assetsArr) {
+        if (asset.dataUrl) {
+          const matches = asset.dataUrl.match(/^data:[^;]+;base64,(.+)$/);
+          if (matches) {
+            fs.writeFileSync(path.join(assetsDir, asset.name), Buffer.from(matches[1], 'base64'));
+          }
+        }
+      }
+    }
+
+    const readme = `${settings.projectName || 'My Game'}
+${'='.repeat((settings.projectName || 'My Game').length)}
+
+Made with Nodeify - Visual Node-Based Game Engine
+Version: ${app.getVersion()}
+
+To play: Open the .nodeify file in Nodeify.
+
+Settings:
+  Fullscreen: ${settings.fullscreen ? 'Yes' : 'No'}
+  Window Title: ${settings.windowTitle || settings.projectName || 'My Game'}
+`;
+    fs.writeFileSync(path.join(exportDir, 'README.txt'), readme);
+
+    const unpackedDir = path.join(__dirname, 'dist', 'win-unpacked');
+    if (fs.existsSync(unpackedDir)) {
+      copyDirSync(unpackedDir, exportDir);
+    }
+
+    return { success: true, path: exportDir };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('check-for-updates', () => {

@@ -998,11 +998,34 @@
   }
 
   async function exportProject() {
+    exportManager.showSettings(async (exportSettings) => {
+      if (window.electronAPI) {
+        const result = await window.electronAPI.exportGame({
+          projectData: getProjectData(),
+          settings: { ...projectSettings.getData(), ...exportSettings },
+        });
+        if (result.success) {
+          document.getElementById('status-text').textContent = 'Exported: ' + result.path;
+          output.log('Exported game to: ' + result.path);
+        } else if (result.error) {
+          output.log('Export failed: ' + result.error);
+        }
+      } else {
+        const blob = new Blob([JSON.stringify(getProjectData(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (projectSettings.settings.projectName || 'nodeify-export') + '.json';
+        a.click();
+      }
+    });
+  }
+
+  async function exportJson() {
     if (window.electronAPI) {
       const result = await window.electronAPI.exportJson(getProjectData());
       if (result.success) {
         document.getElementById('status-text').textContent = 'Exported: ' + result.path;
-        output.log('Exported: ' + result.path);
+        output.log('Exported JSON: ' + result.path);
       }
     } else {
       const blob = new Blob([JSON.stringify(getProjectData(), null, 2)], { type: 'application/json' });
@@ -1043,7 +1066,7 @@
       case 'open': loadProject(); break;
       case 'save': saveProject(); break;
       case 'saveAs': saveProject(); break;
-      case 'export': exportProject(); break;
+      case 'export': exportJson(); break;
       case 'import': document.getElementById('file-input').click(); break;
       case 'undo': undoManager.undo(); editor.renderConnections(); editor._updatePortStates(); output.log('Undo'); break;
       case 'redo': undoManager.redo(); editor.renderConnections(); editor._updatePortStates(); output.log('Redo'); break;
