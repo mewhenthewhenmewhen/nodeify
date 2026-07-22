@@ -156,6 +156,10 @@ ipcMain.handle('export-game', async (event, { projectData, settings }) => {
 
     fs.writeFileSync(path.join(exportDir, 'game.nodeify'), JSON.stringify(projectData, null, 2));
 
+    if (settings.includeDevCopy) {
+      fs.writeFileSync(path.join(exportDir, 'project.json'), JSON.stringify(projectData, null, 2));
+    }
+
     const assetsArr = projectData.assets || [];
     if (assetsArr.length > 0) {
       const assetsDir = path.join(exportDir, 'assets');

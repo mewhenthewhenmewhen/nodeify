@@ -999,23 +999,40 @@
 
   async function exportProject() {
     exportManager.showSettings(async (exportSettings) => {
-      if (window.electronAPI) {
-        const result = await window.electronAPI.exportGame({
-          projectData: getProjectData(),
-          settings: { ...projectSettings.getData(), ...exportSettings },
-        });
-        if (result.success) {
-          document.getElementById('status-text').textContent = 'Exported: ' + result.path;
-          output.log('Exported game to: ' + result.path);
-        } else if (result.error) {
-          output.log('Export failed: ' + result.error);
+      const projectData = getProjectData();
+      if (exportSettings.consumerProduct) {
+        if (window.electronAPI) {
+          const result = await window.electronAPI.exportGame({
+            projectData,
+            settings: { ...projectSettings.getData(), ...exportSettings },
+          });
+          if (result.success) {
+            document.getElementById('status-text').textContent = 'Exported: ' + result.path;
+            output.log('Exported game to: ' + result.path);
+          } else if (result.error) {
+            output.log('Export failed: ' + result.error);
+          }
+        } else {
+          const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = (projectSettings.settings.projectName || 'nodeify-export') + '.nodeify';
+          a.click();
         }
-      } else {
-        const blob = new Blob([JSON.stringify(getProjectData(), null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = (projectSettings.settings.projectName || 'nodeify-export') + '.json';
-        a.click();
+      } else if (exportSettings.includeDevCopy) {
+        if (window.electronAPI) {
+          const result = await window.electronAPI.exportJson(projectData);
+          if (result.success) {
+            document.getElementById('status-text').textContent = 'Dev copy exported: ' + result.path;
+            output.log('Exported dev copy: ' + result.path);
+          }
+        } else {
+          const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = (projectSettings.settings.projectName || 'nodeify-export') + '.json';
+          a.click();
+        }
       }
     });
   }

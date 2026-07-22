@@ -1,6 +1,8 @@
 class ExportManager {
   constructor() {
     this.settings = {
+      consumerProduct: true,
+      includeDevCopy: false,
       splashScreen: false,
       splashImage: '',
       fullscreen: false,
@@ -19,20 +21,18 @@ class ExportManager {
           <span class="modal-title">Export Game</span>
           <button class="modal-close">&times;</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body" id="export-step-1">
           <div class="settings-section">
-            <div class="settings-section-title">Game</div>
-            <div class="settings-row"><label>Window Title</label><input type="text" id="ex-title" value="${this.settings.windowTitle}"></div>
-            <div class="settings-row"><label>Fullscreen</label><input type="checkbox" id="ex-fullscreen" ${this.settings.fullscreen ? 'checked' : ''}></div>
-          </div>
-          <div class="settings-section">
-            <div class="settings-section-title">Output</div>
-            <div class="settings-row" style="flex-direction:column;gap:4px">
-              <span style="color:var(--text-dim);font-size:11px">Exports a folder with:</span>
-              <span style="color:var(--text-dim);font-size:11px">&bull; Nodeify.exe (game engine)</span>
-              <span style="color:var(--text-dim);font-size:11px">&bull; .nodeify project file</span>
-              <span style="color:var(--text-dim);font-size:11px">&bull; Assets folder (if any)</span>
-              <span style="color:var(--text-dim);font-size:11px">&bull; README.txt</span>
+            <div class="settings-section-title">Consumer Product?</div>
+            <div class="settings-row">
+              <label style="flex:1">Build standalone game folder (exe + game.nodeify + assets)</label>
+              <input type="checkbox" id="ex-consumer" checked>
+            </div>
+            <div id="consumer-options" style="margin-top:8px">
+              <div class="settings-row">
+                <label style="flex:1">Include dev copy? (raw JSON for re-import)</label>
+                <input type="checkbox" id="ex-devcopy">
+              </div>
             </div>
           </div>
         </div>
@@ -44,13 +44,20 @@ class ExportManager {
     `;
     document.body.appendChild(overlay);
 
+    const toggleDevCopy = () => {
+      const isConsumer = document.getElementById('ex-consumer').checked;
+      document.getElementById('consumer-options').style.display = isConsumer ? 'block' : 'none';
+    };
+    document.getElementById('ex-consumer').addEventListener('change', toggleDevCopy);
+    toggleDevCopy();
+
     overlay.querySelector('.modal-close').addEventListener('click', () => overlay.remove());
     overlay.querySelector('.modal-btn-cancel').addEventListener('click', () => overlay.remove());
     overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
 
     overlay.querySelector('.modal-btn-primary').addEventListener('click', () => {
-      this.settings.windowTitle = document.getElementById('ex-title').value;
-      this.settings.fullscreen = document.getElementById('ex-fullscreen').checked;
+      this.settings.consumerProduct = document.getElementById('ex-consumer').checked;
+      this.settings.includeDevCopy = document.getElementById('ex-devcopy').checked;
       overlay.remove();
       if (onApply) onApply(this.settings);
     });
