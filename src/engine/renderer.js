@@ -169,6 +169,75 @@ class Renderer {
     }
   }
 
+  drawPhysicsDebug(physics) {
+    if (!physics.enabled || !physics.debugDraw) return;
+    const ctx = this.ctx;
+
+    for (const body of physics.bodies) {
+      const e = body.entity;
+      ctx.save();
+      ctx.strokeStyle = body.isStatic ? '#fdd835' : '#4caf50';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(e.x, e.y, e.width, e.height);
+      ctx.setLineDash([]);
+
+      if (!body.isStatic && (body.velocityX !== 0 || body.velocityY !== 0)) {
+        ctx.strokeStyle = '#ff9800';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x + e.width / 2, e.y + e.height / 2);
+        ctx.lineTo(
+          e.x + e.width / 2 + body.velocityX * 0.05,
+          e.y + e.height / 2 + body.velocityY * 0.05
+        );
+        ctx.stroke();
+      }
+
+      if (body.grounded) {
+        ctx.strokeStyle = '#4caf50';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y + e.height);
+        ctx.lineTo(e.x + e.width, e.y + e.height);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    for (const [a, b] of physics.collisionPairs) {
+      const ax = a.entity.x + a.entity.width / 2;
+      const ay = a.entity.y + a.entity.height / 2;
+      const bx = b.entity.x + b.entity.width / 2;
+      const by = b.entity.y + b.entity.height / 2;
+      ctx.strokeStyle = '#f44336';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+
+  drawTileMap(tileMap) {
+    if (!tileMap) return;
+    const ctx = this.ctx;
+    for (let y = 0; y < tileMap.height; y++) {
+      for (let x = 0; x < tileMap.width; x++) {
+        const tileId = tileMap.tiles[y]?.[x];
+        if (tileId >= 0) {
+          const colors = ['#4a4a4a', '#5a5a5a', '#6a8a5a', '#8a6a4a', '#4a6a8a', '#8a4a6a', '#6a6a6a', '#3a3a3a'];
+          ctx.fillStyle = colors[tileId % colors.length];
+          ctx.fillRect(
+            x * tileMap.tileSize, y * tileMap.tileSize,
+            tileMap.tileSize - 1, tileMap.tileSize - 1
+          );
+        }
+      }
+    }
+  }
+
   drawHUD(entities) {
     const ctx = this.ctx;
     for (const entity of entities) {

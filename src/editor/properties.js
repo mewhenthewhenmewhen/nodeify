@@ -14,8 +14,8 @@ class PropertiesPanel {
       return;
     }
 
-    const def = NODE_DEFS[node.type];
-    const cat = NODE_CATEGORIES[def.category];
+    const def = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
+    const cat = NODE_CATEGORIES[def.category] || EXTENSION_CATEGORIES[def.category];
 
     const header = document.createElement('div');
     header.className = 'prop-header';

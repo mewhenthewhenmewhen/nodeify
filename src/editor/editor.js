@@ -97,8 +97,8 @@ class NodeEditor {
           const fNode = this.graph.nodes.find(n => n.id === fromNode);
           const tNode = this.graph.nodes.find(n => n.id === toNode);
           if (fNode && tNode) {
-            const fDef = NODE_DEFS[fNode.type];
-            const tDef = NODE_DEFS[tNode.type];
+            const fDef = NODE_DEFS[fNode.type] || EXTENSION_NODES[fNode.type];
+            const tDef = NODE_DEFS[tNode.type] || EXTENSION_NODES[tNode.type];
             const outType = fDef.outputs[fromPort]?.type;
             const inType = tDef.inputs[toPort]?.type;
             if (outType && inType && outType === inType) {
@@ -182,8 +182,8 @@ class NodeEditor {
   }
 
   addNodeElement(node) {
-    const def = NODE_DEFS[node.type];
-    const cat = NODE_CATEGORIES[def.category];
+    const def = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
+    const catDef = NODE_CATEGORIES[def.category] || EXTENSION_CATEGORIES[def.category];
 
     const el = document.createElement('div');
     el.className = 'ne-node';
@@ -191,9 +191,11 @@ class NodeEditor {
 
     if (def.future) el.classList.add('future');
 
+    el.title = def.desc || `${def.label} - ${catDef?.label || ''}`;
+
     const header = document.createElement('div');
     header.className = 'ne-node-header';
-    header.style.background = cat.color;
+    header.style.background = catDef ? catDef.color : '#666';
     header.innerHTML = `<span class="ne-node-label">${def.label}</span><button class="ne-node-close" title="Delete">&times;</button>`;
     header.querySelector('.ne-node-close').onclick = (e) => {
       e.stopPropagation();
@@ -338,7 +340,7 @@ class NodeEditor {
       const fNode = this.graph.nodes.find(n => n.id === conn.fromNode);
       let color = '#4a5568';
       if (fNode) {
-        const cat = NODE_CATEGORIES[NODE_DEFS[fNode.type]?.category];
+        const cat = NODE_CATEGORIES[NODE_DEFS[fNode.type]?.category] || EXTENSION_CATEGORIES[EXTENSION_NODES[fNode.type]?.category];
         if (cat) color = cat.color;
       }
 

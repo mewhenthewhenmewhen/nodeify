@@ -28,6 +28,10 @@
   const exportManager = new ExportManager();
   const launcher = new ProjectLauncher(handleLauncherAction);
   const minimap = new Minimap(editor, document.getElementById('minimap-container'));
+  const tileMapEditor = new TileMapEditor(null, engine.renderer);
+  const animationTimeline = new AnimationTimeline(null);
+  const findReplace = new FindReplace(graph, editor);
+  const shortcutsEditor = new ShortcutsEditor();
 
   let isRunning = false;
   let playInterval = null;
@@ -597,27 +601,172 @@
       case 'toggle_grid': { engine.renderer.gridVisible = node.props.visible !== false; next(); break; }
 
       // Extension: Physics
-      case 'enable_physics': { next(); break; }
-      case 'add_rigid_body': { next(); break; }
-      case 'add_collider': { next(); break; }
-      case 'apply_force': { next(); break; }
-      case 'raycast': { next(0); break; }
+      case 'enable_physics': {
+        engine.physics.enabled = true;
+        engine.physics.gravity.x = Number(node.props.gravityX) || 0;
+        engine.physics.gravity.y = Number(node.props.gravityY) || 980;
+        next(); break;
+      }
+      case 'add_rigid_body': {
+        const ent = graph.getNodeOutput(nodeId, 1);
+        if (ent && typeof ent === 'object') {
+          engine.physics.addBody(ent, {
+            mass: Number(node.props.mass) || 1,
+            friction: Number(node.props.friction) || 0.3,
+            restitution: Number(node.props.restitution) || 0.5,
+            isStatic: node.props.isStatic === true,
+          });
+        }
+        next(); break;
+      }
+      case 'add_collider': {
+        const ent = graph.getNodeOutput(nodeId, 1);
+        if (ent && typeof ent === 'object') {
+          const body = engine.physics.getBody(ent.id);
+          if (body) {
+            body.collider.type = node.props.shape || 'box';
+            body.collider.width = Number(node.props.width) || ent.width;
+            body.collider.height = Number(node.props.height) || ent.height;
+          }
+        }
+        next(); break;
+      }
+      case 'apply_force': {
+        const ent = graph.getNodeOutput(nodeId, 1);
+        const fx = graph.getNodeOutput(nodeId, 2);
+        const fy = graph.getNodeOutput(nodeId, 3);
+        if (ent && typeof ent === 'object') {
+          engine.physics.applyForce(ent.id, typeof fx === 'number' ? fx : 0, typeof fy === 'number' ? fy : 0);
+        }
+        next(); break;
+      }
+      case 'raycast': {
+        const sx = graph.getNodeOutput(nodeId, 1) || 0;
+        const sy = graph.getNodeOutput(nodeId, 2) || 0;
+        const ex = graph.getNodeOutput(nodeId, 3) || 0;
+        const ey = graph.getNodeOutput(nodeId, 4) || 0;
+        const hit = engine.physics.raycast(sx, sy, ex, ey);
+        if (hit) {
+          graph.onceFlags[`raycast_hit_${nodeId}`] = true;
+          graph.onceFlags[`raycast_ent_${nodeId}`] = hit.entity;
+          graph.onceFlags[`raycast_x_${nodeId}`] = hit.x;
+          graph.onceFlags[`raycast_y_${nodeId}`] = hit.y;
+        } else {
+          graph.onceFlags[`raycast_hit_${nodeId}`] = false;
+        }
+        next(0); break;
+      }
 
       // Extension: Animation
-      case 'play_animation': { next(); break; }
-      case 'add_tween': { next(); break; }
+      case 'play_animation': {
+        const ent = graph.getNodeOutput(nodeId, 1);
+        const animName = node.props.animation || 'default';
+        const animData = animationTimeline.animations[animName];
+        if (animData && ent && typeof ent === 'object') {
+          const props = animationTimeline.evaluate(animName, engine.time);
+          for (const [k, v] of Object.entries(props)) {
+            if (typeof v === 'number') ent[k] = v;
+          }
+        }
+        next(); break;
+      }
+      case 'add_tween': {
+        const ent = graph.getNodeOutput(nodeId, 1);
+        if (ent && typeof ent === 'object') {
+          const prop = node.props.property || 'x';
+          const from = Number(node.props.from) || 0;
+          const to = Number(node.props.to) || 100;
+          const dur = Number(node.props.duration) || 1;
+          const k = `tween_${nodeId}`;
+          if (!graph.timers[k]) graph.timers[k] = 0;
+          graph.timers[k] += engine.deltaTime;
+          const t = Math.min(1, graph.timers[k] / dur);
+          const eased = animationTimeline._applyEasing(t, node.props.easing || 'linear');
+          ent[prop] = from + (to - from) * eased;
+          if (t >= 1) {
+            graph.timers[k] = 0;
+            next(1);
+          }
+        }
+        next(); break;
+      }
 
       // Extension: Tile Map
-      case 'create_tilemap': { next(0); break; }
-      case 'paint_tile': { next(); break; }
+      case 'create_tilemap': {
+        const tw = Number(node.props.width) || 16;
+        const th = Number(node.props.height) || 16;
+        const ts = Number(node.props.tileSize) || 32;
+        const name = `tilemap_${nodeId}`;
+        tileMapEditor.createTileMap(name, tw, th, ts);
+        graph.onceFlags[`tilemap_${nodeId}`] = tileMapEditor.tileMaps[name];
+        next(0); break;
+      }
+      case 'paint_tile': {
+        const tm = graph.getNodeOutput(nodeId, 1);
+        if (tm && tm.tiles) {
+          const tx = Number(node.props.tileX) || 0;
+          const ty = Number(node.props.tileY) || 0;
+          const tId = Number(node.props.tileId) || 0;
+          tileMapEditor.paintTile(tm.name, tx, ty, tId);
+        }
+        next(); break;
+      }
 
       // Extension: Particles
-      case 'add_emitter': { next(); break; }
+      case 'add_emitter': {
+        const maxP = Number(node.props.maxParticles) || 100;
+        const rate = Number(node.props.rate) || 20;
+        const life = Number(node.props.lifetime) || 2;
+        const spread = Number(node.props.spread) || 360;
+        const color = node.props.color || '#ffffff';
+        const emitterKey = `emitter_${nodeId}`;
+        if (!graph.onceFlags[emitterKey]) {
+          graph.onceFlags[emitterKey] = { particles: [], timer: 0 };
+        }
+        const emitter = graph.onceFlags[emitterKey];
+        emitter.timer += engine.deltaTime;
+        const interval = 1 / rate;
+        while (emitter.timer >= interval && emitter.particles.length < maxP) {
+          emitter.timer -= interval;
+          const angle = (Math.random() * spread - spread / 2) * Math.PI / 180;
+          const speed = 50 + Math.random() * 100;
+          emitter.particles.push({
+            x: 0, y: 0,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: life,
+            age: 0,
+            color,
+          });
+        }
+        for (const p of emitter.particles) {
+          p.x += p.vx * engine.deltaTime;
+          p.y += p.vy * engine.deltaTime;
+          p.age += engine.deltaTime;
+        }
+        emitter.particles = emitter.particles.filter(p => p.age < p.life);
+        next(); break;
+      }
 
       // Extension: Window
-      case 'move_window': { next(); break; }
-      case 'move_window_by': { next(); break; }
-      case 'get_window_position': { next(0); break; }
+      case 'move_window': {
+        const x = graph.getNodeOutput(nodeId, 1);
+        const y = graph.getNodeOutput(nodeId, 2);
+        if (window.electronAPI && typeof x === 'number' && typeof y === 'number') {
+          window.electronAPI.moveWindow?.(x, y);
+        }
+        next(); break;
+      }
+      case 'move_window_by': {
+        const dx = graph.getNodeOutput(nodeId, 1);
+        const dy = graph.getNodeOutput(nodeId, 2);
+        next(); break;
+      }
+      case 'get_window_position': {
+        graph.onceFlags[`winX_${nodeId}`] = 0;
+        graph.onceFlags[`winY_${nodeId}`] = 0;
+        next(0); break;
+      }
       case 'create_new_window': { next(0); break; }
 
       // Extension: Scene
@@ -651,17 +800,47 @@
   function gameFrame() {
     engine.deltaTime = 1 / 60;
     engine.time += engine.deltaTime;
+    engine.inputManager.update();
     editor.clearHighlights();
     for (const node of graph.nodes.filter(n => n.type === 'on_update')) execNode(node.id);
+    engine.physics.update(engine.deltaTime);
     engine.entities.update(engine.deltaTime);
+
+    for (const node of graph.nodes.filter(n => n.type === 'add_emitter')) {
+      execNode(node.id);
+    }
+
     engine.renderer.beginFrame();
     engine.renderer.drawGrid();
     engine.renderer.drawOrigin();
+
+    for (const node of graph.nodes.filter(n => n.type === 'create_tilemap')) {
+      const tm = graph.onceFlags[`tilemap_${node.id}`];
+      if (tm) engine.renderer.drawTileMap(tm);
+    }
+
     for (const ent of engine.entities.entities) {
       if (ent.layer === 'world') engine.renderer.drawEntity(ent);
     }
+
+    for (const node of graph.nodes.filter(n => n.type === 'add_emitter')) {
+      const emitter = graph.onceFlags[`emitter_${node.id}`];
+      if (emitter) {
+        const ctx = engine.renderer.ctx;
+        for (const p of emitter.particles) {
+          const alpha = 1 - p.age / p.life;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    engine.renderer.drawPhysicsDebug(engine.physics);
     engine.renderer.endFrame();
     engine.renderer.drawHUD(engine.entities.entities);
+    engine.pendingEvents = [];
     editor.renderConnections();
     minimap.render();
   }
@@ -671,6 +850,7 @@
     isRunning = true;
     engine.reset();
     graph.resetTimers();
+    engine.inputManager.startGamepadPolling();
     document.getElementById('btn-play').classList.add('active');
     document.getElementById('status-text').textContent = 'Running';
     output.log('Game started');
@@ -688,6 +868,9 @@
     isRunning = false;
     clearInterval(playInterval);
     playInterval = null;
+    engine.inputManager.stopGamepadPolling();
+    engine.audio.stopAll();
+    engine.physics.reset();
     document.getElementById('btn-play').classList.remove('active');
     document.getElementById('status-text').textContent = 'Stopped';
     output.log('Game stopped');
@@ -836,6 +1019,7 @@
       case 'delete': doDelete(); break;
       case 'selectAll': selection.selectAll(); break;
       case 'duplicate': doDuplicate(); break;
+      case 'findReplace': findReplace.show(); break;
       case 'zoomIn': editor.zoom = Math.min(4, editor.zoom * 1.2); editor._updateAllPositions(); editor.renderConnections(); break;
       case 'zoomOut': editor.zoom = Math.max(0.2, editor.zoom / 1.2); editor._updateAllPositions(); editor.renderConnections(); break;
       case 'zoomReset': editor.zoom = 1; editor.panX = 0; editor.panY = 0; editor._updateAllPositions(); editor.renderConnections(); break;
@@ -853,7 +1037,9 @@
       case 'reload': stopGame(); startGame(); break;
       case 'projectSettings': projectSettings.show(); break;
       case 'exportProject': exportProject(); break;
-      case 'shortcuts': showShortcutsDialog(); break;
+      case 'shortcuts': shortcutsEditor.show(); break;
+      case 'tileMapEditor': tileMapEditor.showEditor((map) => { output.log('Tile map updated: ' + map.name); }); break;
+      case 'animationTimeline': animationTimeline.showEditor((anims) => { output.log('Animations saved: ' + Object.keys(anims).length + ' animations'); }); break;
       case 'checkUpdates':
         if (window.electronAPI) {
           output.log('Checking for updates...');
@@ -878,6 +1064,7 @@
     else if (ctrl && e.key === 's') { e.preventDefault(); saveProject(); }
     else if (ctrl && e.shiftKey && e.key === 'S') { e.preventDefault(); saveProject(); }
     else if (ctrl && e.key === 'o') { e.preventDefault(); loadProject(); }
+    else if (ctrl && e.key === 'h') { e.preventDefault(); findReplace.show(); }
     else if (ctrl && e.key === 'Enter') { e.preventDefault(); isRunning ? stopGame() : startGame(); }
     else if (ctrl && e.key === '.') { e.preventDefault(); stopGame(); }
     else if (ctrl && e.key === ']') { e.preventDefault(); stepGame(); }
@@ -890,7 +1077,7 @@
     else if (ctrl && e.key === '=') { e.preventDefault(); editor.zoom = Math.min(4, editor.zoom * 1.2); editor._updateAllPositions(); editor.renderConnections(); }
     else if (ctrl && e.key === '-') { e.preventDefault(); editor.zoom = Math.max(0.2, editor.zoom / 1.2); editor._updateAllPositions(); editor.renderConnections(); }
     else if (ctrl && e.key === '0') { e.preventDefault(); editor.zoom = 1; editor.panX = 0; editor.panY = 0; editor._updateAllPositions(); editor.renderConnections(); }
-    else if (e.key === 'Escape') { selection.deselectAll(); contextMenu.hide(); nodeSearch.hide(); }
+    else if (e.key === 'Escape') { selection.deselectAll(); contextMenu.hide(); nodeSearch.hide(); findReplace.hide(); shortcutsEditor.hide(); }
   });
 
   // ===== ZOOM DISPLAY =====
@@ -1036,7 +1223,7 @@
       <div class="modal-body" style="text-align:center;padding:20px">
         <div style="font-size:24px;font-weight:700;color:var(--accent);margin-bottom:8px">Nodeify</div>
         <div style="color:var(--text-dim);margin-bottom:4px">Visual Node-Based Game Engine</div>
-        <div style="color:var(--text-dim);font-size:10px">Version 1.0</div>
+        <div style="color:var(--text-dim);font-size:10px">Version 1.0.1</div>
       </div>
       <div class="modal-footer"><button class="modal-btn modal-btn-primary">OK</button></div></div>`;
     document.body.appendChild(overlay);
@@ -1080,5 +1267,5 @@
     createDemoPlatformer();
   }
 
-  output.log('Nodeify v1.0 ready');
+  output.log('Nodeify v1.0.1 ready');
 })();

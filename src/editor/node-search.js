@@ -82,10 +82,12 @@ class NodeSearchPopup {
     this.filteredItems = [];
     this.activeIndex = 0;
     const q = query.toLowerCase();
+    const allDefs = { ...NODE_DEFS, ...EXTENSION_NODES };
+    const allCats = { ...NODE_CATEGORIES, ...EXTENSION_CATEGORIES };
 
-    for (const [catKey, catDef] of Object.entries(NODE_CATEGORIES)) {
+    for (const [catKey, catDef] of Object.entries(allCats)) {
       const catItems = [];
-      for (const [nodeType, nodeDef] of Object.entries(NODE_DEFS)) {
+      for (const [nodeType, nodeDef] of Object.entries(allDefs)) {
         if (nodeDef.category !== catKey) continue;
         if (q && !nodeDef.label.toLowerCase().includes(q) && !nodeType.includes(q)) continue;
         catItems.push({ type: nodeType, def: nodeDef, cat: catDef });

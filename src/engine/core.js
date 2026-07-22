@@ -3,6 +3,9 @@ class GameEngine {
     this.canvas = canvas;
     this.renderer = new Renderer(canvas);
     this.entities = new EntitySystem();
+    this.audio = new AudioManager();
+    this.inputManager = new InputManager(this);
+    this.physics = new PhysicsDebugger(this);
     this.variables = {};
     this.time = 0;
     this.deltaTime = 0;
@@ -68,6 +71,9 @@ class GameEngine {
     this.time = 0;
     this.deltaTime = 0;
     this.pendingEvents = [];
+    this.audio.stopAll();
+    this.physics.reset();
+    this.inputManager.stopGamepadPolling();
   }
 
   focus() {
@@ -95,20 +101,6 @@ class GameEngine {
   }
 
   playSound(freq, duration, type, volume) {
-    try {
-      if (!this.audioContext) {
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      const osc = this.audioContext.createOscillator();
-      const gain = this.audioContext.createGain();
-      osc.type = type || 'square';
-      osc.frequency.value = freq || 440;
-      gain.gain.value = volume || 0.1;
-      osc.connect(gain);
-      gain.connect(this.audioContext.destination);
-      osc.start();
-      gain.gain.exponentialRampToValueAtTime(0.001, this.audioContext.currentTime + (duration || 0.2));
-      osc.stop(this.audioContext.currentTime + (duration || 0.2));
-    } catch (e) { /* ignore */ }
+    this.audio.playTone(freq, duration, type, volume);
   }
 }

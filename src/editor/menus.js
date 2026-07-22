@@ -36,6 +36,9 @@ class MenuBar {
         { type: 'separator' },
         { label: 'Select All', shortcut: 'Ctrl+A', action: 'selectAll' },
         { label: 'Duplicate', shortcut: 'Ctrl+D', action: 'duplicate' },
+        { type: 'separator' },
+        { label: 'Find & Replace', shortcut: 'Ctrl+H', action: 'findReplace' },
+        { label: 'Keyboard Shortcuts...', action: 'shortcuts' },
       ]},
       { id: 'view', label: 'View', items: [
         { label: 'Zoom In', shortcut: 'Ctrl++', action: 'zoomIn' },
@@ -53,10 +56,9 @@ class MenuBar {
       ]},
       { id: 'project', label: 'Project', items: [
         { label: 'Project Settings...', action: 'projectSettings' },
-        { label: 'Scene Manager...', action: 'sceneManager', disabled: true },
         { type: 'separator' },
-        { label: 'Texture Manager...', action: 'textureManager' },
-        { label: 'Audio Manager...', action: 'audioManager', disabled: true },
+        { label: 'Tile Map Editor...', action: 'tileMapEditor' },
+        { label: 'Animation Timeline...', action: 'animationTimeline' },
         { type: 'separator' },
         { label: 'Export Project...', action: 'exportProject' },
       ]},

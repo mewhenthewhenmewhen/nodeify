@@ -75,7 +75,7 @@ class Minimap {
     const ox = (w - gw * scale) / 2, oy = (h - gh * scale) / 2;
 
     for (const n of graph.nodes) {
-      const cat = NODE_CATEGORIES[NODE_DEFS[n.type]?.category];
+      const cat = NODE_CATEGORIES[NODE_DEFS[n.type]?.category] || EXTENSION_CATEGORIES[EXTENSION_NODES[n.type]?.category];
       ctx.fillStyle = cat ? cat.color : '#666';
       ctx.fillRect(ox + (n.x - minX) * scale, oy + (n.y - minY) * scale, Math.max(4, 160 * scale), Math.max(2, 60 * scale));
     }

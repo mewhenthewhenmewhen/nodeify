@@ -66,6 +66,27 @@ class NodeGraph {
       case 'number':
         return Number(node.props.value) || 0;
 
+      case 'number_node':
+        return Number(node.props.value) || 0;
+
+      case 'text_node':
+      case 'string_node':
+        return node.props.text || node.props.value || '';
+
+      case 'create_vector':
+        return { x: this.getNodeOutput(node.id, 0) || 0, y: this.getNodeOutput(node.id, 1) || 0 };
+
+      case 'create_xy':
+        return portIndex === 0 ? this.getNodeOutput(node.id, 0) : this.getNodeOutput(node.id, 1);
+
+      case 'convert_format': {
+        const val = this.getNodeOutput(node.id, 0);
+        if (node.props.toFormat === 'number') return Number(val) || 0;
+        if (node.props.toFormat === 'string') return String(val);
+        if (node.props.toFormat === 'boolean') return !!val;
+        return val;
+      }
+
       case 'is_key_down':
         return engine.isKeyDown(node.props.key);
 
