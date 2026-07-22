@@ -48,8 +48,9 @@ class PropertiesPanel {
         el.className = 'prop-conn';
         if (conn) {
           const src = this.graph.nodes.find(n => n.id === conn.fromNode);
-          const srcDef = src ? NODE_DEFS[src.type] : null;
-          el.innerHTML = `<span class="prop-conn-dot" style="background:${srcDef ? NODE_CATEGORIES[srcDef.category]?.color : '#666'}"></span>${inp.name || 'In ' + i}: <strong>${srcDef ? srcDef.label : '?'}</strong>`;
+          const srcDef = src ? (NODE_DEFS[src.type] || EXTENSION_NODES[src.type]) : null;
+          const srcCat = srcDef ? (NODE_CATEGORIES[srcDef.category] || EXTENSION_CATEGORIES[srcDef.category]) : null;
+          el.innerHTML = `<span class="prop-conn-dot" style="background:${srcCat ? srcCat.color : '#666'}"></span>${inp.name || 'In ' + i}: <strong>${srcDef ? srcDef.label : '?'}</strong>`;
         } else {
           el.innerHTML = `<span class="prop-conn-dot"></span>${inp.name || 'In ' + i}: <em>unconnected</em>`;
         }

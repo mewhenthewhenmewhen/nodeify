@@ -8,8 +8,20 @@ class NodeGraph {
   }
 
   addNode(type, x, y, props = {}) {
-    const def = NODE_DEFS[type];
+    const def = NODE_DEFS[type] || EXTENSION_NODES[type];
     if (!def) return null;
+
+    let defaultProps = {};
+    if (def.props) {
+      for (const [k, v] of Object.entries(def.props)) {
+        if (v && typeof v === 'object' && 'default' in v) {
+          defaultProps[k] = v.default;
+        } else {
+          defaultProps[k] = v;
+        }
+      }
+    }
+
     const node = {
       id: this.nextNodeId++,
       type,
@@ -17,7 +29,7 @@ class NodeGraph {
       y: y || 0,
       inputs: def.inputs.map((inp, i) => ({ ...inp, portIndex: i })),
       outputs: def.outputs.map((out, i) => ({ ...out, portIndex: i })),
-      props: { ...def.props, ...props },
+      props: { ...defaultProps, ...props },
     };
     this.nodes.push(node);
     return node;

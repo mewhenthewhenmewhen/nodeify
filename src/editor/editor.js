@@ -225,6 +225,15 @@ class NodeEditor {
         const port = document.createElement('div');
         port.className = `ne-port ne-port-in port-${inDef.type}`;
         port.title = inDef.name || `Input ${i}`;
+        port.dataset.portName = inDef.name || `In ${i}`;
+        port.dataset.portType = inDef.type;
+        port.dataset.nodeId = node.id;
+        port.dataset.dir = 'in';
+        port.dataset.index = i;
+        const portLabel = document.createElement('span');
+        portLabel.className = 'ne-port-label';
+        portLabel.textContent = inDef.name || `In ${i}`;
+        port.appendChild(portLabel);
         port.addEventListener('mousedown', (e) => {
           e.stopPropagation();
           this.connectingFrom = { nodeId: node.id, port: i, dir: 'input' };
@@ -235,8 +244,8 @@ class NodeEditor {
           if (this.connectingFrom && this.connectingFrom.dir === 'output') {
             const fNode = this.graph.nodes.find(n => n.id === this.connectingFrom.nodeId);
             if (fNode) {
-              const fDef = NODE_DEFS[fNode.type];
-              const tDef = NODE_DEFS[node.type];
+              const fDef = NODE_DEFS[fNode.type] || EXTENSION_NODES[fNode.type];
+              const tDef = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
               if (fDef.outputs[this.connectingFrom.port]?.type === tDef.inputs[i]?.type) {
                 this.graph.addConnection(this.connectingFrom.nodeId, this.connectingFrom.port, node.id, i);
                 this.renderConnections();
@@ -259,6 +268,15 @@ class NodeEditor {
         const port = document.createElement('div');
         port.className = `ne-port ne-port-out port-${outDef.type}`;
         port.title = outDef.name || `Output ${i}`;
+        port.dataset.portName = outDef.name || `Out ${i}`;
+        port.dataset.portType = outDef.type;
+        port.dataset.nodeId = node.id;
+        port.dataset.dir = 'out';
+        port.dataset.index = i;
+        const portLabel = document.createElement('span');
+        portLabel.className = 'ne-port-label';
+        portLabel.textContent = outDef.name || `Out ${i}`;
+        port.appendChild(portLabel);
         port.addEventListener('mousedown', (e) => {
           e.stopPropagation();
           this.connectingFrom = { nodeId: node.id, port: i, dir: 'output' };
