@@ -111,6 +111,10 @@ ipcMain.handle('check-for-updates', () => {
   return autoUpdater.checkForUpdates().catch(() => null);
 });
 
+ipcMain.handle('get-version', () => {
+  return app.getVersion();
+});
+
 ipcMain.handle('download-update', () => {
   return autoUpdater.downloadUpdate().catch(() => null);
 });

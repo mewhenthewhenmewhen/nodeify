@@ -1257,7 +1257,7 @@
       <div class="modal-body" style="text-align:center;padding:20px">
         <div style="font-size:24px;font-weight:700;color:var(--accent);margin-bottom:8px">Nodeify</div>
         <div style="color:var(--text-dim);margin-bottom:4px">Visual Node-Based Game Engine</div>
-        <div style="color:var(--text-dim);font-size:10px">Version 1.0.2</div>
+        <div style="color:var(--text-dim);font-size:10px">Version ${window._nodeifyVersion || '1.0.4'}</div>
       </div>
       <div class="modal-footer"><button class="modal-btn modal-btn-primary">OK</button></div></div>`;
     document.body.appendChild(overlay);
@@ -1308,6 +1308,20 @@
   }
 
   // ===== STARTUP =====
+  (async () => {
+    if (window.electronAPI && window.electronAPI.getVersion) {
+      try {
+        const v = await window.electronAPI.getVersion();
+        window._nodeifyVersion = v;
+        document.getElementById('version-text').textContent = `Nodeify v${v}`;
+      } catch {}
+    }
+    if (!window._nodeifyVersion) {
+      window._nodeifyVersion = '1.0.4';
+      document.getElementById('version-text').textContent = 'Nodeify v1.0.4';
+    }
+  })();
+
   const savedTheme = localStorage.getItem('nodeify_theme');
   if (savedTheme) themeManager.apply(savedTheme);
 
@@ -1324,5 +1338,5 @@
     createDemoPlatformer();
   }
 
-  output.log('Nodeify v1.0.2 ready');
+  output.log(`Nodeify v${window._nodeifyVersion || '1.0.4'} ready`);
 })();
