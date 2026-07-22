@@ -1,0 +1,105 @@
+const SAVE_VERSION = 3;
+
+const MIGRATIONS = {
+  1: (data) => {
+    const migrated = { ...data };
+    migrated.version = 2;
+    if (migrated.nodes) {
+      for (const node of migrated.nodes) {
+        if (node.type === 'create_entity' && node.props && node.props.type && !node.props.shape) {
+          node.props.shape = node.props.type;
+          delete node.props.type;
+        }
+        if (!node.props) node.props = {};
+        if (!node.inputs) node.inputs = [];
+        if (!node.outputs) node.outputs = [];
+      }
+    }
+    if (!migrated.connections) migrated.connections = [];
+    if (!migrated.settings) {
+      migrated.settings = {
+        projectName: 'My Game',
+        resolutionWidth: 800,
+        resolutionHeight: 600,
+        backgroundColor: '#1a1d23',
+      };
+    }
+    migrated.version = 2;
+    return migrated;
+  },
+
+  2: (data) => {
+    const migrated = { ...data };
+    if (migrated.nodes) {
+      for (const node of migrated.nodes) {
+        if (node.props) {
+          if (node.type === 'create_entity' && node.props.color && !node.props.shape) {
+            node.props.shape = 'rectangle';
+          }
+          if (!node.props.name && NODE_DEFS[node.type]?.props?.name) {
+            node.props.name = NODE_DEFS[node.type].props.name;
+          }
+        }
+        if (!node.props) node.props = {};
+      }
+    }
+    if (!migrated.assets) migrated.assets = [];
+    if (!migrated.settings) migrated.settings = {};
+    if (!migrated.settings.projectName) migrated.settings.projectName = 'My Game';
+    if (!migrated.settings.resolutionWidth) migrated.settings.resolutionWidth = 800;
+    if (!migrated.settings.resolutionHeight) migrated.settings.resolutionHeight = 600;
+    migrated.version = 3;
+    return migrated;
+  },
+};
+
+function migrateSaveData(data) {
+  if (!data || typeof data !== 'object') return null;
+
+  if (data.version === undefined || data.version === null) {
+    data.version = 1;
+  }
+
+  if (data.version === SAVE_VERSION) return data;
+  if (data.version > SAVE_VERSION) {
+    console.warn('Save data is from a newer version. Some features may not work.');
+    return data;
+  }
+
+  let migrated = { ...data };
+  while (migrated.version < SAVE_VERSION) {
+    const v = migrated.version;
+    if (MIGRATIONS[v]) {
+      migrated = MIGRATIONS[v](migrated);
+      console.log(`Migrated save data from version ${v} to ${migrated.version}`);
+    } else {
+      console.warn(`No migration path from version ${v}. Jumping to latest.`);
+      migrated.version = SAVE_VERSION;
+      break;
+    }
+  }
+
+  return migrated;
+}
+
+function createSaveData(graph, settings, assets) {
+  return {
+    version: SAVE_VERSION,
+    nodes: graph.nodes.map(n => ({
+      id: n.id,
+      type: n.type,
+      x: n.x,
+      y: n.y,
+      props: { ...n.props },
+    })),
+    connections: graph.connections.map(c => ({
+      fromNode: c.fromNode,
+      fromPort: c.fromPort,
+      toNode: c.toNode,
+      toPort: c.toPort,
+    })),
+    nextNodeId: graph.nextNodeId,
+    settings: settings || {},
+    assets: assets || [],
+  };
+}
