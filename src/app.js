@@ -385,8 +385,19 @@
     editor.highlightExecuting(nodeId);
     output.log(`Executing: ${NODE_DEFS[node.type]?.label || EXTENSION_NODES[node.type]?.label || node.type} [${nodeId}]`, 'info');
 
-    const next = (port = 0) => {
-      for (const t of graph.getExecTargets(nodeId, port)) execNode(t);
+    const next = (port) => {
+      if (port !== undefined) {
+        for (const t of graph.getExecTargets(nodeId, port)) execNode(t);
+        return;
+      }
+      const def = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
+      if (def && def.outputs) {
+        def.outputs.forEach((out, i) => {
+          if (out.type === 'exec') {
+            for (const t of graph.getExecTargets(nodeId, i)) execNode(t);
+          }
+        });
+      }
     };
 
     switch (node.type) {
@@ -419,7 +430,10 @@
       case 'on_receive': {
         const ch = node.props.channel || 'main';
         const k = `recv_${ch}_${nodeId}`;
-        if (graph.onceFlags[k]) { graph.onceFlags[k] = false; next(0); }
+        if (graph.onceFlags[k]) {
+          graph.onceFlags[k] = false;
+          next();
+        }
         break;
       }
       case 'create_entity': {
@@ -429,7 +443,7 @@
           shape: node.props.shape, x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
           width: node.props.width, height: node.props.height, color: node.props.color, name: node.props.name,
         });
-        next(0); break;
+        next(); break;
       }
       case 'create_3d_entity': {
         const xVal = graph.getNodeOutput(nodeId, 1);
@@ -440,7 +454,7 @@
           x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100, z: typeof zVal === 'number' ? zVal : 100,
           width: node.props.width, height: node.props.height, depth: node.props.depth, color: node.props.color, name: node.props.name,
         });
-        next(0); break;
+        next(); break;
       }
       case 'create_text': {
         const xVal = graph.getNodeOutput(nodeId, 1);
@@ -450,7 +464,7 @@
           shape: 'text', x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
           color: node.props.color, fontSize: node.props.fontSize, text: textVal !== undefined ? String(textVal) : '', name: node.props.name,
         });
-        next(0); break;
+        next(); break;
       }
       case 'destroy_entity': {
         const ent = graph.getNodeOutput(nodeId, 1);
@@ -523,7 +537,7 @@
         next(); break;
       }
       case 'set_background': {
-        const color = graph.getNodeOutput(nodeId, 0) || node.props.color;
+        const color = graph.getNodeOutput(nodeId, 1) || node.props.color;
         engine.renderer.scene.background = color;
         next(); break;
       }
@@ -577,15 +591,15 @@
       case 'increment_variable': {
         const cur = engine.variables[node.props.name] || 0;
         engine.variables[node.props.name] = cur + (Number(node.props.amount) || 1);
-        next(0); break;
+        next(); break;
       }
       case 'play_sound': {
         engine.playSound(node.props.frequency, node.props.duration, node.props.type, node.props.volume);
         next(); break;
       }
       case 'set_camera': {
-        const xVal = graph.getNodeOutput(nodeId, 0);
-        const yVal = graph.getNodeOutput(nodeId, 1);
+        const xVal = graph.getNodeOutput(nodeId, 1);
+        const yVal = graph.getNodeOutput(nodeId, 2);
         if (typeof xVal === 'number') engine.renderer.camera.x = xVal;
         if (typeof yVal === 'number') engine.renderer.camera.y = yVal;
         next(); break;
@@ -647,14 +661,15 @@
         const ey = graph.getNodeOutput(nodeId, 4) || 0;
         const hit = engine.physics.raycast(sx, sy, ex, ey);
         if (hit) {
-          graph.onceFlags[`raycast_hit_${nodeId}`] = true;
-          graph.onceFlags[`raycast_ent_${nodeId}`] = hit.entity;
+          graph.onceFlags[`raycast_hit_${nodeId}`] = hit.entity;
           graph.onceFlags[`raycast_x_${nodeId}`] = hit.x;
           graph.onceFlags[`raycast_y_${nodeId}`] = hit.y;
         } else {
-          graph.onceFlags[`raycast_hit_${nodeId}`] = false;
+          graph.onceFlags[`raycast_hit_${nodeId}`] = null;
+          graph.onceFlags[`raycast_x_${nodeId}`] = 0;
+          graph.onceFlags[`raycast_y_${nodeId}`] = 0;
         }
-        next(0); break;
+        next(); break;
       }
 
       // Extension: Animation
@@ -686,9 +701,10 @@
           if (t >= 1) {
             graph.timers[k] = 0;
             next(1);
+            return;
           }
         }
-        next(); break;
+        break;
       }
 
       // Extension: Tile Map
@@ -704,8 +720,8 @@
       case 'paint_tile': {
         const tm = graph.getNodeOutput(nodeId, 1);
         if (tm && tm.tiles) {
-          const tx = Number(node.props.tileX) || 0;
-          const ty = Number(node.props.tileY) || 0;
+          const tx = Number(graph.getNodeOutput(nodeId, 2)) || Number(node.props.tileX) || 0;
+          const ty = Number(graph.getNodeOutput(nodeId, 3)) || Number(node.props.tileY) || 0;
           const tId = Number(node.props.tileId) || 0;
           tileMapEditor.paintTile(tm.name, tx, ty, tId);
         }
@@ -753,32 +769,50 @@
         const x = graph.getNodeOutput(nodeId, 1);
         const y = graph.getNodeOutput(nodeId, 2);
         if (window.electronAPI && typeof x === 'number' && typeof y === 'number') {
-          window.electronAPI.moveWindow?.(x, y);
+          try { window.electronAPI.moveWindow?.(x, y); } catch {}
         }
         next(); break;
       }
       case 'move_window_by': {
         const dx = graph.getNodeOutput(nodeId, 1);
         const dy = graph.getNodeOutput(nodeId, 2);
+        if (window.electronAPI && typeof dx === 'number' && typeof dy === 'number') {
+          try { window.electronAPI.moveWindowBy?.(dx, dy); } catch {}
+        }
         next(); break;
       }
       case 'get_window_position': {
-        graph.onceFlags[`winX_${nodeId}`] = 0;
-        graph.onceFlags[`winY_${nodeId}`] = 0;
-        next(0); break;
+        const x = typeof window.screenX === 'number' ? window.screenX : 0;
+        const y = typeof window.screenY === 'number' ? window.screenY : 0;
+        graph.onceFlags[`winX_${nodeId}`] = x;
+        graph.onceFlags[`winY_${nodeId}`] = y;
+        next(); break;
       }
-      case 'create_new_window': { next(0); break; }
+      case 'create_new_window': {
+        const w = Number(node.props.width) || 800;
+        const h = Number(node.props.height) || 600;
+        const t = node.props.title || 'Nodeify Window';
+        try { window.open('', '_blank', `width=${w},height=${h},menubar=no,toolbar=no`); } catch {}
+        next(); break;
+      }
 
       // Extension: Scene
-      case 'get_scene': { next(0); break; }
-      case 'switch_scene': { next(); break; }
+      case 'get_scene': {
+        next(); break;
+      }
+      case 'switch_scene': {
+        const sceneName = node.props.scene || 'main';
+        engine.scenes.switchScene(sceneName);
+        output.log(`Switched to scene: ${sceneName}`);
+        next(); break;
+      }
       case 'transmit': {
         const ch = node.props.channel || 'main';
         const val = graph.getNodeOutput(nodeId, 1);
+        engine.scenes.transmit(ch, val);
         for (const rn of graph.nodes) {
           if (rn.type === 'on_receive' && rn.props.channel === ch) {
             graph.onceFlags[`recv_${ch}_${rn.id}`] = true;
-            graph.onceFlags[`recv_val_${ch}_${rn.id}`] = val;
           }
         }
         next(); break;
@@ -1223,7 +1257,7 @@
       <div class="modal-body" style="text-align:center;padding:20px">
         <div style="font-size:24px;font-weight:700;color:var(--accent);margin-bottom:8px">Nodeify</div>
         <div style="color:var(--text-dim);margin-bottom:4px">Visual Node-Based Game Engine</div>
-        <div style="color:var(--text-dim);font-size:10px">Version 1.0.1</div>
+        <div style="color:var(--text-dim);font-size:10px">Version 1.0.2</div>
       </div>
       <div class="modal-footer"><button class="modal-btn modal-btn-primary">OK</button></div></div>`;
     document.body.appendChild(overlay);
@@ -1267,5 +1301,5 @@
     createDemoPlatformer();
   }
 
-  output.log('Nodeify v1.0.1 ready');
+  output.log('Nodeify v1.0.2 ready');
 })();

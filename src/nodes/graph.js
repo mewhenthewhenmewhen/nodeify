@@ -191,6 +191,36 @@ class NodeGraph {
         return engine.entities.getByName(node.props.name);
       }
 
+      case 'raycast': {
+        if (portIndex === 1) return graph.onceFlags[`raycast_hit_${node.id}`] || null;
+        if (portIndex === 2) return graph.onceFlags[`raycast_x_${node.id}`] || 0;
+        if (portIndex === 3) return graph.onceFlags[`raycast_y_${node.id}`] || 0;
+        return 0;
+      }
+
+      case 'get_window_position': {
+        if (portIndex === 0) return typeof window.screenX === 'number' ? window.screenX : 0;
+        if (portIndex === 1) return typeof window.screenY === 'number' ? window.screenY : 0;
+        return 0;
+      }
+
+      case 'get_scene': {
+        return node.props.scene || 'main';
+      }
+
+      case 'on_receive': {
+        if (portIndex === 1) {
+          const ch = node.props.channel || 'main';
+          const engine = window._nodeifyEngine;
+          if (engine && engine.scenes) {
+            const last = engine.scenes._lastReceived && engine.scenes._lastReceived[ch];
+            if (last !== undefined) return last;
+          }
+          return undefined;
+        }
+        return undefined;
+      }
+
       default:
         return this.getNodeOutput(node.id, portIndex);
     }

@@ -5,6 +5,7 @@ class DockingManager {
     this.detachTargets = [];
     this._initResizeHandles();
     this._initDetachButtons();
+    this._initCollapseButtons();
     this._initTabBars();
   }
 
@@ -51,6 +52,22 @@ class DockingManager {
     });
   }
 
+  _initCollapseButtons() {
+    document.querySelectorAll('.panel-collapse-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const panel = btn.closest('.dock-panel');
+        if (!panel) return;
+        const body = panel.querySelector('.panel-body');
+        if (!body) return;
+        const isCollapsed = body.style.display === 'none';
+        body.style.display = isCollapsed ? '' : 'none';
+        btn.innerHTML = isCollapsed ? '&#9664;' : '&#9654;';
+        window.dispatchEvent(new Event('resize'));
+      });
+    });
+  }
+
   _initDetachButtons() {
     document.querySelectorAll('.panel-detach').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -74,6 +91,8 @@ class DockingManager {
           container.querySelectorAll('.tab-content').forEach(tc => {
             tc.style.display = tc.id === targetId ? '' : 'none';
           });
+          const body = container.querySelector('.panel-body');
+          if (body && body.style.display === 'none') body.style.display = '';
         });
       });
     });
@@ -81,13 +100,14 @@ class DockingManager {
 
   detachPanel(panel) {
     const title = panel.querySelector('.tab-btn.active')?.textContent || 'Panel';
-    const content = panel.querySelector('.tab-content:not([style*="none"])') || panel.querySelector('.tab-content');
+    const activeTabId = panel.querySelector('.tab-btn.active')?.dataset.tab;
+    const content = activeTabId ? document.getElementById(activeTabId) : panel.querySelector('.tab-content');
     if (!content) return;
 
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(el => el.outerHTML).join('\n');
     const win = window.open('', '_blank', 'width=600,height=400,menubar=no,toolbar=no');
     if (!win) { alert('Pop-up blocked. Allow pop-ups for Nodeify.'); return; }
 
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(el => el.outerHTML).join('\n');
     win.document.write(`<!DOCTYPE html><html><head><title>Nodeify - ${title}</title>${styles}</head><body style="margin:0;overflow:hidden;height:100vh;display:flex;flex-direction:column;">
       <div style="padding:6px 10px;background:#1b1f27;border-bottom:1px solid #2d333b;font-size:11px;color:#8b949e;display:flex;justify-content:space-between;align-items:center;cursor:move;-webkit-app-region:drag;">
         <span>${title}</span><button onclick="window.close()" style="background:none;border:none;color:#8b949e;cursor:pointer;font-size:14px;-webkit-app-region:no-drag;">&times;</button>
@@ -101,22 +121,33 @@ class DockingManager {
     win.document.getElementById('content').appendChild(clone);
 
     content.style.display = 'none';
-    panel.querySelector('.tab-btn.active')?.classList.remove('active');
 
-    const remaining = panel.querySelectorAll('.tab-content');
-    const visibleRemaining = Array.from(remaining).filter(el => el.style.display !== 'none');
-    if (visibleRemaining.length === 0) {
-      const firstVisible = panel.querySelector('.tab-btn');
-      if (firstVisible) firstVisible.click();
+    const tabBtn = panel.querySelector(`.tab-btn[data-tab="${activeTabId}"]`);
+    if (tabBtn) tabBtn.classList.remove('active');
+
+    const remainingTabs = panel.querySelectorAll('.tab-btn');
+    if (remainingTabs.length > 0) {
+      for (const t of remainingTabs) {
+        const tid = t.dataset.tab;
+        const tc = document.getElementById(tid);
+        if (tc && tc.style.display !== 'none') {
+          t.click();
+          break;
+        }
+      }
     }
   }
 
   collapsePanel(panelId) {
     const panel = document.getElementById(panelId);
     if (panel) {
-      panel.dataset.collapsed = panel.dataset.collapsed === 'true' ? 'false' : 'true';
-      const body = panel.querySelector('.panel-body, .tab-contents');
-      if (body) body.style.display = panel.dataset.collapsed === 'true' ? 'none' : '';
+      const body = panel.querySelector('.panel-body');
+      if (body) {
+        const isHidden = body.style.display === 'none';
+        body.style.display = isHidden ? '' : 'none';
+        const btn = panel.querySelector('.panel-collapse-btn');
+        if (btn) btn.innerHTML = isHidden ? '&#9664;' : '&#9654;';
+      }
       window.dispatchEvent(new Event('resize'));
     }
   }

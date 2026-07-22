@@ -1,3 +1,43 @@
+class SceneManager {
+  constructor() {
+    this.currentScene = 'main';
+    this.channels = {};
+    this._lastReceived = {};
+    this.onSceneChange = null;
+  }
+
+  transmit(channel, data) {
+    if (!this.channels[channel]) this.channels[channel] = [];
+    this.channels[channel].push(data);
+    this._lastReceived[channel] = data;
+  }
+
+  receive(channel) {
+    if (!this.channels[channel] || !this.channels[channel].length) return undefined;
+    const val = this.channels[channel].shift();
+    this._lastReceived[channel] = val;
+    return val;
+  }
+
+  clearChannels() {
+    this.channels = {};
+    this._lastReceived = {};
+  }
+
+  switchScene(name) {
+    const old = this.currentScene;
+    this.currentScene = name;
+    this.clearChannels();
+    if (this.onSceneChange) this.onSceneChange(name, old);
+    return old;
+  }
+
+  reset() {
+    this.currentScene = 'main';
+    this.clearChannels();
+  }
+}
+
 class GameEngine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -6,6 +46,7 @@ class GameEngine {
     this.audio = new AudioManager();
     this.inputManager = new InputManager(this);
     this.physics = new PhysicsDebugger(this);
+    this.scenes = new SceneManager();
     this.variables = {};
     this.time = 0;
     this.deltaTime = 0;
@@ -68,6 +109,7 @@ class GameEngine {
   reset() {
     this.entities.reset();
     this.variables = {};
+    this.scenes.reset();
     this.time = 0;
     this.deltaTime = 0;
     this.pendingEvents = [];
