@@ -1316,10 +1316,9 @@
         document.getElementById('version-text').textContent = `Nodeify v${v}`;
       } catch {}
     }
-    if (!window._nodeifyVersion) {
-      window._nodeifyVersion = '1.0.4';
-      document.getElementById('version-text').textContent = 'Nodeify v1.0.4';
-    }
+    if (!window._nodeifyVersion) window._nodeifyVersion = '1.0.5';
+    document.getElementById('version-text').textContent = `Nodeify v${window._nodeifyVersion}`;
+    output.log(`Nodeify v${window._nodeifyVersion} ready`);
   })();
 
   const savedTheme = localStorage.getItem('nodeify_theme');
@@ -1337,6 +1336,4 @@
   } else {
     createDemoPlatformer();
   }
-
-  output.log(`Nodeify v${window._nodeifyVersion || '1.0.4'} ready`);
 })();
