@@ -1270,6 +1270,29 @@
   if (window.electronAPI) {
     window.electronAPI.onUpdateAvailable((info) => {
       output.log(`Update available: v${info.version}`);
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML = `<div class="modal"><div class="modal-header"><span class="modal-title">Update Available</span><button class="modal-close">&times;</button></div>
+        <div class="modal-body" style="padding:20px">
+          <div style="margin-bottom:12px;color:var(--text)">A new version of Nodeify is available.</div>
+          <div style="color:var(--text-dim);font-size:12px;margin-bottom:4px">Version: ${info.version}</div>
+          <div style="color:var(--text-dim);font-size:12px">The update will download in the background.</div>
+        </div>
+        <div class="modal-footer">
+          <button class="modal-btn modal-btn-secondary" id="update-later">Later</button>
+          <button class="modal-btn modal-btn-primary" id="update-now">Update Now</button>
+        </div></div>`;
+      document.body.appendChild(overlay);
+      overlay.querySelector('.modal-close').addEventListener('click', () => overlay.remove());
+      document.getElementById('update-later').addEventListener('click', () => overlay.remove());
+      document.getElementById('update-now').addEventListener('click', () => {
+        overlay.remove();
+        output.log('Downloading update...');
+        const statusText = document.getElementById('status-text');
+        statusText.textContent = 'Downloading update...';
+        window.electronAPI.downloadUpdate();
+      });
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
     });
     window.electronAPI.onUpdateDownloaded((info) => {
       const statusText = document.getElementById('status-text');

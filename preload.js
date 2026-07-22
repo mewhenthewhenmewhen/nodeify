@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   loadProject: () => ipcRenderer.invoke('load-project'),
   exportJson: (data) => ipcRenderer.invoke('export-json', data),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (_, info) => cb(info)),
   onUpdateDownloaded: (cb) => ipcRenderer.on('update-downloaded', (_, info) => cb(info)),

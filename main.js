@@ -38,7 +38,7 @@ function createWindow() {
 }
 
 function checkForUpdates() {
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.checkForUpdates().catch(() => {});
 }
@@ -109,6 +109,10 @@ ipcMain.handle('export-json', async (event, data) => {
 
 ipcMain.handle('check-for-updates', () => {
   return autoUpdater.checkForUpdates().catch(() => null);
+});
+
+ipcMain.handle('download-update', () => {
+  return autoUpdater.downloadUpdate().catch(() => null);
 });
 
 ipcMain.handle('install-update', () => {
