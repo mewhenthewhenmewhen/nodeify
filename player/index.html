@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1d23; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <script>
+  // ===== ENGINE BUNDLE =====
+  %ENGINE_BUNDLE%
+  </script>
+  <script>
+  // ===== PLAYER RUNTIME =====
+  (() => {
+    const canvas = document.getElementById('game-canvas');
+    canvas.width = 800;
+    canvas.height = 600;
+
+    const engine = new GameEngine(canvas);
+    window._nodeifyEngine = engine;
+
+    let graph = null;
+    let playInterval = null;
+
+    function execNode(nodeId) {
+      if (!graph) return;
+      const node = graph.nodes.find(n => n.id === nodeId);
+      if (!node) return;
+
+      const next = (port) => {
+        if (port !== undefined) {
+          for (const t of graph.getExecTargets(nodeId, port)) execNode(t);
+          return;
+        }
+        const def = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
+        if (def && def.outputs) {
+          def.outputs.forEach((out, i) => {
+            if (out.type === 'exec') {
+              for (const t of graph.getExecTargets(nodeId, i)) execNode(t);
+            }
+          });
+        }
+      };
+
+      switch (node.type) {
+        case 'on_start': next(); break;
+        case 'on_update': next(); break;
+        case 'on_key_press': {
+          if (engine.pendingEvents.some(e => e.type === 'key_press' && e.key === node.props.key)) next();
+          break;
+        }
+        case 'on_mouse_click': {
+          if (engine.pendingEvents.some(e => e.type === 'mouse_click')) next();
+          break;
+        }
+        case 'on_timer': {
+          const k = 'timer_' + nodeId;
+          if (!graph.timers[k]) graph.timers[k] = 0;
+          graph.timers[k] += engine.deltaTime;
+          if (graph.timers[k] >= (node.props.interval || 1)) { graph.timers[k] = 0; next(); }
+          break;
+        }
+        case 'on_collision': {
+          const tagA = graph.getNodeOutput(nodeId, 0) || '';
+          const tagB = graph.getNodeOutput(nodeId, 1) || '';
+          for (const [a, b] of engine.entities.findAllCollisions()) {
+            if ((!tagA || a.tags.includes(tagA)) && (!tagB || b.tags.includes(tagB))) next(2);
+          }
+          break;
+        }
+        case 'create_entity': {
+          const xVal = graph.getNodeOutput(nodeId, 1);
+          const yVal = graph.getNodeOutput(nodeId, 2);
+          engine.entities.create({
+            shape: node.props.shape, x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
+            width: node.props.width, height: node.props.height, color: node.props.color, name: node.props.name,
+          });
+          next(); break;
+        }
+        case 'create_text': {
+          const xVal = graph.getNodeOutput(nodeId, 1);
+          const yVal = graph.getNodeOutput(nodeId, 2);
+          const textVal = graph.getNodeOutput(nodeId, 3);
+          engine.entities.create({
+            shape: 'text', x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
+            color: node.props.color, fontSize: node.props.fontSize, text: textVal !== undefined ? String(textVal) : '', name: node.props.name,
+          });
+          next(); break;
+        }
+        case 'destroy_entity': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') engine.entities.destroy(ent.id);
+          next(); break;
+        }
+        case 'set_property': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const val = graph.getNodeOutput(nodeId, 2);
+          if (ent && typeof ent === 'object') ent[node.props.property] = val;
+          next(); break;
+        }
+        case 'get_property': {
+          const ent = graph.getNodeOutput(nodeId, 0);
+          if (ent && typeof ent === 'object') graph.onceFlags['prop_' + nodeId] = ent[node.props.property];
+          break;
+        }
+        case 'add_tag': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') engine.entities.addTag(ent.id, node.props.tag);
+          next(); break;
+        }
+        case 'if_else': {
+          const cond = graph.getNodeOutput(nodeId, 1);
+          next(cond ? 0 : 1); break;
+        }
+        case 'move': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const dx = graph.getNodeOutput(nodeId, 2);
+          const dy = graph.getNodeOutput(nodeId, 3);
+          if (ent && typeof ent === 'object') {
+            ent.x += typeof dx === 'number' ? dx : 0;
+            ent.y += typeof dy === 'number' ? dy : 0;
+          }
+          next(); break;
+        }
+        case 'set_position': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const xVal = graph.getNodeOutput(nodeId, 2);
+          const yVal = graph.getNodeOutput(nodeId, 3);
+          if (ent && typeof ent === 'object') {
+            if (typeof xVal === 'number') ent.x = xVal;
+            if (typeof yVal === 'number') ent.y = yVal;
+          }
+          next(); break;
+        }
+        case 'set_velocity': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const vx = graph.getNodeOutput(nodeId, 2);
+          const vy = graph.getNodeOutput(nodeId, 3);
+          if (ent && typeof ent === 'object') {
+            ent.velocityX = typeof vx === 'number' ? vx : 0;
+            ent.velocityY = typeof vy === 'number' ? vy : 0;
+          }
+          next(); break;
+        }
+        case 'rotate': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const deg = graph.getNodeOutput(nodeId, 2);
+          if (ent && typeof ent === 'object') ent.rotation += typeof deg === 'number' ? deg : 0;
+          next(); break;
+        }
+        case 'bounce_screen': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') {
+            if (ent.x <= 0 || ent.x + ent.width >= engine.renderer.scene.width) { ent.velocityX *= -1; ent.x = Math.max(0, Math.min(engine.renderer.scene.width - ent.width, ent.x)); }
+            if (ent.y <= 0 || ent.y + ent.height >= engine.renderer.scene.height) { ent.velocityY *= -1; ent.y = Math.max(0, Math.min(engine.renderer.scene.height - ent.height, ent.y)); }
+          }
+          next(); break;
+        }
+        case 'set_background': {
+          const color = graph.getNodeOutput(nodeId, 1) || node.props.color;
+          engine.renderer.scene.background = color;
+          next(); break;
+        }
+        case 'set_color': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const color = graph.getNodeOutput(nodeId, 2) || node.props.color;
+          if (ent && typeof ent === 'object') ent.color = color;
+          next(); break;
+        }
+        case 'set_visibility': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const vis = graph.getNodeOutput(nodeId, 2);
+          if (ent && typeof ent === 'object') ent.visible = vis !== false && vis !== 0;
+          next(); break;
+        }
+        case 'sequence': { next(0); next(1); next(2); break; }
+        case 'delay': {
+          const k = 'delay_' + nodeId;
+          if (!graph.timers[k]) graph.timers[k] = 0;
+          graph.timers[k] += engine.deltaTime;
+          if (graph.timers[k] >= (node.props.seconds || 1)) { graph.timers[k] = 0; next(); }
+          break;
+        }
+        case 'for_loop': {
+          const k = 'loop_' + nodeId;
+          if (!graph.timers[k]) graph.timers[k] = 0;
+          if (graph.timers[k] < (node.props.count || 10)) { next(0); graph.timers[k]++; }
+          else { graph.timers[k] = 0; next(1); }
+          break;
+        }
+        case 'do_once': {
+          const k = 'once_' + nodeId;
+          if (!graph.onceFlags[k]) { graph.onceFlags[k] = true; next(); }
+          break;
+        }
+        case 'set_variable': {
+          const val = graph.getNodeOutput(nodeId, 1);
+          engine.variables[node.props.name] = val !== undefined ? val : node.props.value;
+          next(); break;
+        }
+        case 'get_variable': {
+          graph.onceFlags['var_' + nodeId] = engine.variables[node.props.name];
+          break;
+        }
+        case 'increment_variable': {
+          const cur = engine.variables[node.props.name] || 0;
+          engine.variables[node.props.name] = cur + (Number(node.props.amount) || 1);
+          next(); break;
+        }
+        case 'play_sound': {
+          engine.playSound(node.props.frequency, node.props.duration, node.props.type, node.props.volume);
+          next(); break;
+        }
+        case 'set_camera': {
+          const xVal = graph.getNodeOutput(nodeId, 1);
+          const yVal = graph.getNodeOutput(nodeId, 2);
+          if (typeof xVal === 'number') engine.renderer.camera.x = xVal;
+          if (typeof yVal === 'number') engine.renderer.camera.y = yVal;
+          next(); break;
+        }
+        case 'camera_follow': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') {
+            engine.renderer.camera.x = ent.x + ent.width / 2;
+            engine.renderer.camera.y = ent.y + ent.height / 2;
+          }
+          next(); break;
+        }
+        case 'enable_physics': {
+          engine.physics.enabled = true;
+          engine.physics.gravity.x = Number(node.props.gravityX) || 0;
+          engine.physics.gravity.y = Number(node.props.gravityY) || 980;
+          next(); break;
+        }
+        case 'add_rigid_body': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') {
+            engine.physics.addBody(ent, { mass: Number(node.props.mass) || 1, friction: Number(node.props.friction) || 0.3, restitution: Number(node.props.restitution) || 0.5, isStatic: node.props.isStatic === true });
+          }
+          next(); break;
+        }
+        case 'add_collider': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          if (ent && typeof ent === 'object') {
+            const body = engine.physics.getBody(ent.id);
+            if (body) { body.collider.type = node.props.shape || 'box'; body.collider.width = Number(node.props.width) || ent.width; body.collider.height = Number(node.props.height) || ent.height; }
+          }
+          next(); break;
+        }
+        case 'apply_force': {
+          const ent = graph.getNodeOutput(nodeId, 1);
+          const fx = graph.getNodeOutput(nodeId, 2);
+          const fy = graph.getNodeOutput(nodeId, 3);
+          if (ent && typeof ent === 'object') engine.physics.applyForce(ent.id, typeof fx === 'number' ? fx : 0, typeof fy === 'number' ? fy : 0);
+          next(); break;
+        }
+        default: next();
+      }
+    }
+
+    function gameFrame() {
+      engine.deltaTime = 1 / 60;
+      engine.time += engine.deltaTime;
+      engine.inputManager.update();
+      for (const node of graph.nodes.filter(n => n.type === 'on_update')) execNode(node.id);
+      engine.physics.update(engine.deltaTime);
+      engine.entities.update(engine.deltaTime);
+
+      for (const node of graph.nodes.filter(n => n.type === 'add_emitter')) execNode(node.id);
+
+      engine.renderer.beginFrame();
+      engine.renderer.drawGrid();
+      engine.renderer.drawOrigin();
+
+      for (const ent of engine.entities.entities) {
+        if (ent.layer === 'world') engine.renderer.drawEntity(ent);
+      }
+
+      for (const node of graph.nodes.filter(n => n.type === 'add_emitter')) {
+        const emitter = graph.onceFlags['emitter_' + node.id];
+        if (emitter) {
+          const ctx = engine.renderer.ctx;
+          for (const p of emitter.particles) {
+            const alpha = 1 - p.age / p.life;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      engine.renderer.drawPhysicsDebug(engine.physics);
+      engine.renderer.endFrame();
+      engine.renderer.drawHUD(engine.entities.entities);
+      engine.pendingEvents = [];
+    }
+
+    function startGame() {
+      if (playInterval) return;
+      engine.reset();
+      graph.resetTimers();
+      engine.inputManager.startGamepadPolling();
+      for (const node of graph.nodes.filter(n => n.type === 'on_start')) execNode(node.id);
+      playInterval = setInterval(gameFrame, 1000 / 60);
+    }
+
+    if (window.electronAPI) {
+      window.electronAPI.onLoadGame((data) => {
+        if (!data || !data.nodes) return;
+        graph = new NodeGraph();
+        graph.nodes = data.nodes.map(n => ({ ...n }));
+        graph.connections = data.connections.map(c => ({ ...c }));
+        graph.nextNodeId = data.nextNodeId || data.nodes.length;
+        if (data.settings && data.settings.resolution) {
+          const [w, h] = data.settings.resolution.split('x').map(Number);
+          if (w && h) { canvas.width = w; canvas.height = h; }
+        }
+        startGame();
+      });
+    }
+  })();
+  </script>
+</body>
+</html>

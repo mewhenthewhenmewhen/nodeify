@@ -1,0 +1,17 @@
+{
+  "appId": "com.nodeify.player",
+  "productName": "Game",
+  "directories": {
+    "output": "../player-build"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "index.html",
+    "package.json"
+  ],
+  "win": {
+    "target": "dir"
+  },
+  "electronVersion": "33.4.11"
+}

@@ -19,12 +19,23 @@ function copyDirSync(src, dest) {
 }
 
 function createWindow() {
+  const gameFile = path.join(path.dirname(app.getPath('exe')), 'game.nodeify');
+  const gameFileAlt = path.join(path.dirname(process.execPath), 'game.nodeify');
+  let gameData = null;
+  for (const gf of [gameFile, gameFileAlt]) {
+    try {
+      if (fs.existsSync(gf)) { gameData = JSON.parse(fs.readFileSync(gf, 'utf-8')); break; }
+    } catch {}
+  }
+
+  const isPlayerMode = !!gameData;
+
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    minWidth: 1000,
-    minHeight: 700,
-    title: 'Nodeify',
+    minWidth: isPlayerMode ? 800 : 1000,
+    minHeight: isPlayerMode ? 600 : 700,
+    title: isPlayerMode ? (gameData.settings?.projectName || 'Game') : 'Nodeify',
     backgroundColor: '#1a1d23',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -32,22 +43,34 @@ function createWindow() {
       contextIsolation: true,
     },
     icon: path.join(__dirname, 'build', 'icon.ico'),
-    autoHideMenuBar: true,
+    autoHideMenuBar: isPlayerMode,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
       color: '#1a1d23',
       symbolColor: '#9da5b4',
       height: 32,
     },
+    frame: !isPlayerMode,
   });
 
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (isPlayerMode && gameData) {
+      if (gameData.settings?.resolution) {
+        const [w, h] = gameData.settings.resolution.split('x').map(Number);
+        if (w && h) mainWindow.setSize(w, h);
+      }
+      if (gameData.settings?.fullscreen) mainWindow.setFullScreen(true);
+      mainWindow.webContents.send('player-mode', gameData);
+    }
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 
-  checkForUpdates();
+  if (!isPlayerMode) checkForUpdates();
 }
 
 function checkForUpdates() {
@@ -131,7 +154,7 @@ ipcMain.handle('export-game', async (event, { projectData, settings }) => {
   try {
     if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
 
-    fs.writeFileSync(path.join(exportDir, settings.projectName || 'My Game') + '.nodeify', JSON.stringify(projectData, null, 2));
+    fs.writeFileSync(path.join(exportDir, 'game.nodeify'), JSON.stringify(projectData, null, 2));
 
     const assetsArr = projectData.assets || [];
     if (assetsArr.length > 0) {
@@ -151,9 +174,8 @@ ipcMain.handle('export-game', async (event, { projectData, settings }) => {
 ${'='.repeat((settings.projectName || 'My Game').length)}
 
 Made with Nodeify - Visual Node-Based Game Engine
-Version: ${app.getVersion()}
 
-To play: Open the .nodeify file in Nodeify.
+To play: Run Game.exe
 
 Settings:
   Fullscreen: ${settings.fullscreen ? 'Yes' : 'No'}
@@ -161,10 +183,10 @@ Settings:
 `;
     fs.writeFileSync(path.join(exportDir, 'README.txt'), readme);
 
+    const playerBuildDir = path.join(__dirname, 'dist', 'player-build', 'win-unpacked');
     const unpackedDir = path.join(__dirname, 'dist', 'win-unpacked');
-    if (fs.existsSync(unpackedDir)) {
-      copyDirSync(unpackedDir, exportDir);
-    }
+    const sourceDir = fs.existsSync(playerBuildDir) ? playerBuildDir : unpackedDir;
+    if (fs.existsSync(sourceDir)) copyDirSync(sourceDir, exportDir);
 
     return { success: true, path: exportDir };
   } catch (err) {

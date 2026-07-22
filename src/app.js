@@ -1330,6 +1330,32 @@
     });
   }
 
+  // ===== PLAYER MODE =====
+  if (window.electronAPI && window.electronAPI.onPlayerMode) {
+    window.electronAPI.onPlayerMode((gameData) => {
+      document.querySelectorAll('.dock-panel, .menu-bar, .toolbar, #status-bar').forEach(el => el.style.display = 'none');
+      document.getElementById('game-canvas').style.width = '100vw';
+      document.getElementById('game-canvas').style.height = '100vh';
+      document.getElementById('game-canvas').style.position = 'fixed';
+      document.getElementById('game-canvas').style.top = '0';
+      document.getElementById('game-canvas').style.left = '0';
+      document.getElementById('game-canvas').style.zIndex = '9999';
+      document.querySelector('.main-layout').style.display = 'block';
+
+      graph.nodes = (gameData.nodes || []).map(n => ({ ...n }));
+      graph.connections = (gameData.connections || []).map(c => ({ ...c }));
+      graph.nextNodeId = gameData.nextNodeId || graph.nodes.length;
+      if (gameData.settings && gameData.settings.resolution) {
+        const [w, h] = gameData.settings.resolution.split('x').map(Number);
+        if (w && h) { engine.renderer.canvas.width = w; engine.renderer.canvas.height = h; }
+      }
+      if (gameData.settings && gameData.settings.background) {
+        engine.renderer.scene.background = gameData.settings.background;
+      }
+      startGame();
+    });
+  }
+
   // ===== STARTUP =====
   (async () => {
     if (window.electronAPI && window.electronAPI.getVersion) {
