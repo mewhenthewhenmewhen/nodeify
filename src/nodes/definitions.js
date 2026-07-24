@@ -249,6 +249,30 @@ const NODE_DEFS = {
     inputs: [{ name: '', type: 'exec' }, { name: 'Entity', type: 'data' }, { name: 'Visible', type: 'data' }],
     desc: 'Shows/hides entity',
   },
+  'hide_entity': {
+    category: 'render', label: 'Hide',
+    outputs: [{ name: '', type: 'exec' }],
+    inputs: [{ name: '', type: 'exec' }, { name: 'Entity', type: 'data' }],
+    desc: 'Hides an entity (sets visible = false)',
+  },
+  'show_entity': {
+    category: 'render', label: 'Show',
+    outputs: [{ name: '', type: 'exec' }],
+    inputs: [{ name: '', type: 'exec' }, { name: 'Entity', type: 'data' }],
+    desc: 'Shows an entity (sets visible = true)',
+  },
+  'set_size': {
+    category: 'render', label: 'Set Size',
+    outputs: [{ name: '', type: 'exec' }],
+    inputs: [{ name: '', type: 'exec' }, { name: 'Entity', type: 'data' }, { name: 'Width', type: 'data' }, { name: 'Height', type: 'data' }],
+    desc: 'Sets entity width and height',
+  },
+  'set_transparency': {
+    category: 'render', label: 'Set Transparency',
+    outputs: [{ name: '', type: 'exec' }],
+    inputs: [{ name: '', type: 'exec' }, { name: 'Entity', type: 'data' }, { name: 'Opacity', type: 'data' }],
+    desc: 'Sets entity opacity (0 = invisible, 1 = opaque)',
+  },
 
   // ===== FLOW =====
   'sequence': {

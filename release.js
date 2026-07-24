@@ -42,9 +42,11 @@ if (require.main === module) {
   const version = process.argv[2];
   if (!version) { console.error('Usage: node release.js <version>'); process.exit(1); }
   const notes = process.argv[3] || `Nodeify v${version}`;
-  const exeName = `Nodeify-Setup-${version}.exe`;
+  // electron-builder NSIS produces "Nodeify Setup X.X.X.exe" (spaces on disk)
+  const diskName = `Nodeify Setup ${version}.exe`;
+  const uploadName = `Nodeify.Setup.${version}.exe`; // GitHub converts spaces to dots
   const release = createRelease(version, notes);
   uploadAsset(release.id, path.join(__dirname, 'dist', 'latest.yml'), 'latest.yml');
-  uploadAsset(release.id, path.join(__dirname, 'dist', exeName), exeName);
+  uploadAsset(release.id, path.join(__dirname, 'dist', diskName), uploadName);
   console.log('Done!');
 }

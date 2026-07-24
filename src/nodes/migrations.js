@@ -1,4 +1,4 @@
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 const MIGRATIONS = {
   1: (data) => {
@@ -56,6 +56,19 @@ const MIGRATIONS = {
     const migrated = { ...data };
     migrated.sceneEntities = [];
     migrated.version = 4;
+    return migrated;
+  },
+
+  4: (data) => {
+    const migrated = { ...data };
+    if (migrated.sceneEntities) {
+      for (const ent of migrated.sceneEntities) {
+        if (ent.graphAttached === undefined) {
+          ent.graphAttached = !!(ent.graph && ent.graph.nodes && ent.graph.nodes.length > 0);
+        }
+      }
+    }
+    migrated.version = 5;
     return migrated;
   },
 };
@@ -133,6 +146,7 @@ function createSaveData(graph, settings, assets, sceneEntities) {
       borderColor: e.borderColor,
       borderWidth: e.borderWidth,
       image: e.image,
+      graphAttached: e.graphAttached,
       graph: e.graph,
     })),
     settings: settings || {},

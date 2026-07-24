@@ -1,6 +1,6 @@
 {
   "name": "nodeify",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Nodeify - A no-code node-based game engine",
   "main": "main.js",
   "scripts": {

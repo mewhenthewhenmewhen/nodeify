@@ -1,11 +1,13 @@
 class EntityHierarchy {
-  constructor(container, onEntitySelect) {
+  constructor(container, contextMenu, onEntitySelect) {
     this.container = container;
     this.entities = [];
     this.selectedId = null;
     this.onEntitySelect = onEntitySelect || (() => {});
     this.onEntityChange = null;
+    this.onEditGraph = null;
     this.nextId = 1;
+    this.contextMenu = contextMenu;
     this._build();
   }
 
@@ -16,6 +18,7 @@ class EntityHierarchy {
     toolbar.innerHTML = `
       <button class="entity-add-btn" title="Add Entity">+ Add</button>
       <button class="entity-add-btn" title="Add Empty">+ Empty</button>
+      <button class="entity-scene-btn" title="Edit Scene Script">Scene</button>
     `;
     this.container.appendChild(toolbar);
 
@@ -25,6 +28,10 @@ class EntityHierarchy {
 
     toolbar.querySelector('.entity-add-btn').addEventListener('click', () => this.addEntity('rectangle'));
     toolbar.querySelectorAll('.entity-add-btn')[1].addEventListener('click', () => this.addEntity('empty'));
+    toolbar.querySelector('.entity-scene-btn').addEventListener('click', () => {
+      this.selectEntity(null);
+      if (this.onEditScene) this.onEditScene();
+    });
   }
 
   addEntity(shape, props = {}) {
@@ -56,6 +63,7 @@ class EntityHierarchy {
       borderColor: '#ffffff',
       borderWidth: 1,
       image: '',
+      graphAttached: false,
       graph: { nodes: [], connections: [], nextNodeId: 0 },
       _engineEntity: null,
     };
@@ -74,6 +82,51 @@ class EntityHierarchy {
     }
     this._renderList();
     if (this.onEntityChange) this.onEntityChange();
+  }
+
+  duplicateEntity(id) {
+    const src = this.getEntity(id);
+    if (!src) return;
+    const clone = JSON.parse(JSON.stringify(src));
+    delete clone._engineEntity;
+    clone.name = src.name + ' Copy';
+    clone.x += 20;
+    clone.y += 20;
+    const newId = this.nextId++;
+    clone.id = newId;
+    this.entities.push(clone);
+    this._renderList();
+    this.selectEntity(newId);
+    if (this.onEntityChange) this.onEntityChange();
+    return clone;
+  }
+
+  renameEntity(id, newName) {
+    const ent = this.getEntity(id);
+    if (ent) {
+      ent.name = newName;
+      this._renderList();
+      if (this.onEntityChange) this.onEntityChange();
+    }
+  }
+
+  attachGraph(id) {
+    const ent = this.getEntity(id);
+    if (ent) {
+      ent.graphAttached = true;
+      this._renderList();
+      if (this.onEntityChange) this.onEntityChange();
+    }
+  }
+
+  detachGraph(id) {
+    const ent = this.getEntity(id);
+    if (ent) {
+      ent.graphAttached = false;
+      ent.graph = { nodes: [], connections: [], nextNodeId: 0 };
+      this._renderList();
+      if (this.onEntityChange) this.onEntityChange();
+    }
   }
 
   clear() {
@@ -105,23 +158,40 @@ class EntityHierarchy {
     for (const entity of this.entities) {
       const item = document.createElement('div');
       item.className = 'entity-item' + (entity.id === this.selectedId ? ' selected' : '');
+      item.dataset.entityId = entity.id;
+
       const shapeIcon = entity.shape === 'circle' ? '&#9679;' :
                         entity.shape === 'triangle' ? '&#9650;' :
                         entity.shape === 'text' ? 'T' : '&#9632;';
+      const graphIndicator = entity.graphAttached
+        ? '<span class="entity-graph-indicator active" title="Graph attached">&#9670;</span>'
+        : '<span class="entity-graph-indicator" title="No graph">&#9671;</span>';
+
       item.innerHTML = `
         <span class="entity-icon" style="color:${entity.color}">${shapeIcon}</span>
         <span class="entity-name">${entity.name}</span>
-        <span class="entity-graph-badge" title="Has graph">&#9670;</span>
-        <button class="entity-remove-btn" title="Remove">&times;</button>
+        ${graphIndicator}
       `;
+
       item.addEventListener('click', (e) => {
         if (e.target.closest('.entity-remove-btn')) return;
         this.selectEntity(entity.id);
       });
-      item.querySelector('.entity-remove-btn').addEventListener('click', (e) => {
+
+      item.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        this.removeEntity(entity.id);
+        if (entity.graphAttached && this.onEditGraph) {
+          this.onEditGraph(entity);
+        }
       });
+
+      item.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.selectEntity(entity.id);
+        this._showContextMenu(e.clientX, e.clientY, entity);
+      });
+
       this.listEl.appendChild(item);
     }
 
@@ -131,6 +201,33 @@ class EntityHierarchy {
       empty.textContent = 'No entities. Click + to add.';
       this.listEl.appendChild(empty);
     }
+  }
+
+  _showContextMenu(x, y, entity) {
+    if (!this.contextMenu) return;
+    const items = [
+      { label: 'Edit Graph', icon: '&#9670;', disabled: !entity.graphAttached, action: () => {
+        if (this.onEditGraph) this.onEditGraph(entity);
+      }},
+      { type: 'separator' },
+      { label: 'Rename', icon: '&#9998;', action: () => {
+        const name = prompt('Rename entity:', entity.name);
+        if (name && name.trim()) this.renameEntity(entity.id, name.trim());
+      }},
+      { label: 'Duplicate', icon: '&#10697;', action: () => this.duplicateEntity(entity.id) },
+      { type: 'separator' },
+      ...(!entity.graphAttached ? [
+        { label: 'Attach Graph', icon: '&#9670;', action: () => {
+          this.attachGraph(entity.id);
+          if (this.onEditGraph) this.onEditGraph(entity);
+        }},
+      ] : [
+        { label: 'Detach Graph', icon: '&#10005;', action: () => this.detachGraph(entity.id) },
+      ]),
+      { type: 'separator' },
+      { label: 'Delete', icon: '&#128465;', action: () => this.removeEntity(entity.id) },
+    ];
+    this.contextMenu.show(x, y, items);
   }
 
   setData(entities) {
@@ -168,6 +265,7 @@ class EntityHierarchy {
       borderColor: e.borderColor,
       borderWidth: e.borderWidth,
       image: e.image,
+      graphAttached: e.graphAttached,
       graph: e.graph,
     }));
   }

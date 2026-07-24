@@ -306,18 +306,23 @@ body{font-family:'Inter','SF Pro Text','Segoe UI',system-ui,-apple-system,sans-s
 .entity-toolbar{display:flex;gap:3px;padding:4px 6px;border-bottom:1px solid var(--border)}
 .entity-add-btn{padding:3px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-2);color:var(--text-dim);cursor:pointer;font-size:10px;flex:1;text-align:center}
 .entity-add-btn:hover{background:var(--bg-3);color:var(--text)}
+.entity-scene-btn{padding:3px 8px;border:1px solid var(--accent-dim);border-radius:var(--radius);background:var(--accent-bg);color:var(--accent);cursor:pointer;font-size:10px}
+.entity-scene-btn:hover{background:var(--accent-dim);color:#fff}
 .entity-list{overflow-y:auto;flex:1}
-.entity-item{display:flex;align-items:center;gap:6px;padding:4px 8px;cursor:pointer;font-size:11px;color:var(--text);transition:background .1s;border-left:2px solid transparent}
+.entity-item{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:pointer;font-size:11px;color:var(--text);transition:background .1s;border-left:2px solid transparent}
 .entity-item:hover{background:var(--bg-3)}
 .entity-item.selected{background:var(--accent-bg);border-left-color:var(--accent)}
 .entity-icon{font-size:10px;flex-shrink:0;width:14px;text-align:center}
 .entity-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.entity-graph-badge{font-size:8px;color:var(--accent);opacity:.5}
-.entity-item.selected .entity-graph-badge{opacity:1}
-.entity-remove-btn{width:16px;height:16px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:12px;display:none;align-items:center;justify-content:center;border-radius:var(--radius)}
-.entity-item:hover .entity-remove-btn{display:flex}
-.entity-remove-btn:hover{color:var(--red);background:var(--bg-4)}
+.entity-graph-indicator{font-size:9px;color:var(--text-dim);opacity:.4;flex-shrink:0}
+.entity-graph-indicator.active{color:var(--accent);opacity:1}
+.entity-item.selected .entity-graph-indicator{opacity:.7}
+.entity-item.selected .entity-graph-indicator.active{opacity:1}
 .entity-empty-msg{color:var(--text-dim);text-align:center;padding:16px 8px;font-size:10px}
-.entity-graph-label{font-size:9px;color:var(--accent);padding:6px 8px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:4px}
-.entity-graph-label:hover{background:var(--accent-bg)}
-.entity-graph-label.active{background:var(--accent-bg);font-weight:600}
+
+.graph-placeholder{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:var(--bg-0);z-index:5;pointer-events:none}
+.graph-placeholder.hidden{display:none}
+.graph-placeholder-inner{text-align:center;opacity:.4}
+.graph-placeholder-icon{font-size:48px;color:var(--accent);margin-bottom:12px;opacity:.3}
+.graph-placeholder-title{font-size:14px;color:var(--text);margin-bottom:6px;font-weight:500}
+.graph-placeholder-hint{font-size:11px;color:var(--text-dim);max-width:280px}

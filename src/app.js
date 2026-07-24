@@ -32,7 +32,7 @@
   const animationTimeline = new AnimationTimeline(null);
   const findReplace = new FindReplace(graph, editor);
   const shortcutsEditor = new ShortcutsEditor();
-  const entityHierarchy = new EntityHierarchy(document.getElementById('entity-hierarchy'));
+  const entityHierarchy = new EntityHierarchy(document.getElementById('entity-hierarchy'), contextMenu);
 
   let isRunning = false;
   let playInterval = null;
@@ -104,6 +104,14 @@
   document.getElementById('palette-search').addEventListener('input', (e) => buildPalette(e.target.value));
 
   // ===== ENTITY HIERARCHY GRAPH SWITCHING =====
+  const graphPlaceholder = document.getElementById('graph-placeholder');
+
+  function showGraphPlaceholder(show) {
+    if (graphPlaceholder) {
+      graphPlaceholder.classList.toggle('hidden', !show);
+    }
+  }
+
   function switchToEntityGraph(entity) {
     if (activeGraphTarget === 'entity' && activeEntityId === (entity ? entity.id : null)) return;
 
@@ -124,12 +132,14 @@
       graph.nodes = entity.graph.nodes || [];
       graph.connections = entity.graph.connections || [];
       graph.nextNodeId = entity.graph.nextNodeId || 0;
+      showGraphPlaceholder(false);
     } else {
       activeGraphTarget = 'scene';
       activeEntityId = null;
       graph.nodes = savedNodes;
       graph.connections = savedConnections;
       graph.nextNodeId = savedNextNodeId;
+      showGraphPlaceholder(true);
     }
 
     editor.clearAll();
@@ -144,7 +154,54 @@
       ? `Editing: ${entity.name}` : 'Scene Script';
   }
 
-  entityHierarchy.onEntitySelect = (entity) => switchToEntityGraph(entity);
+  function openEntityGraph(entity) {
+    if (!entity) return;
+    if (!entity.graphAttached) {
+      entity.graphAttached = true;
+    }
+    entityHierarchy.selectEntity(entity.id);
+    showGraphPlaceholder(false);
+    document.getElementById('status-text').textContent = `Editing: ${entity.name}`;
+  }
+
+  entityHierarchy.onEntitySelect = (entity) => {
+    if (entity && entity.graphAttached) {
+      switchToEntityGraph(entity);
+    } else if (!entity) {
+      switchToEntityGraph(null);
+    } else {
+      showGraphPlaceholder(true);
+      editor.clearAll();
+      editor.renderConnections();
+      minimap.render();
+      document.getElementById('status-text').textContent = `Selected: ${entity.name} (right-click to attach graph)`;
+    }
+  };
+
+  entityHierarchy.onEditGraph = (entity) => openEntityGraph(entity);
+
+  entityHierarchy.onEditScene = () => {
+    if (activeGraphTarget === 'entity' && activeEntityId !== null) {
+      const prev = entityHierarchy.getEntity(activeEntityId);
+      if (prev) {
+        prev.graph = { nodes: graph.nodes, connections: graph.connections, nextNodeId: graph.nextNodeId };
+      }
+    }
+    activeGraphTarget = 'scene';
+    activeEntityId = null;
+    graph.nodes = savedNodes;
+    graph.connections = savedConnections;
+    graph.nextNodeId = savedNextNodeId;
+    showGraphPlaceholder(false);
+    editor.clearAll();
+    for (const node of graph.nodes) editor.addNodeElement(node);
+    editor.renderConnections();
+    editor._updatePortStates();
+    selection.deselectAll();
+    propsPanel.clear();
+    minimap.render();
+    document.getElementById('status-text').textContent = 'Scene Script';
+  };
 
   // Tab switching for left dock (Nodes / Entities)
   const leftDockTabs = document.querySelectorAll('#palette-panel .tab-btn');
@@ -156,6 +213,11 @@
       document.querySelectorAll('#palette-panel .tab-content').forEach(tc => {
         tc.style.display = tc.id === tabId ? '' : 'none';
       });
+      if (tabId === 'palette-content' && activeGraphTarget === 'scene' && !activeEntityId) {
+        showGraphPlaceholder(true);
+      } else if (tabId === 'entities-content') {
+        showGraphPlaceholder(true);
+      }
     });
   });
 
@@ -650,6 +712,32 @@
         const ent = targetGraph.getNodeOutput(nodeId, 1);
         const vis = targetGraph.getNodeOutput(nodeId, 2);
         if (ent && typeof ent === 'object') ent.visible = vis !== false && vis !== 0;
+        next(); break;
+      }
+      case 'hide_entity': {
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        if (ent && typeof ent === 'object') ent.visible = false;
+        next(); break;
+      }
+      case 'show_entity': {
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        if (ent && typeof ent === 'object') ent.visible = true;
+        next(); break;
+      }
+      case 'set_size': {
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const w = targetGraph.getNodeOutput(nodeId, 2);
+        const h = targetGraph.getNodeOutput(nodeId, 3);
+        if (ent && typeof ent === 'object') {
+          if (typeof w === 'number') ent.width = w;
+          if (typeof h === 'number') ent.height = h;
+        }
+        next(); break;
+      }
+      case 'set_transparency': {
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const opacity = targetGraph.getNodeOutput(nodeId, 2);
+        if (ent && typeof ent === 'object') ent.opacity = typeof opacity === 'number' ? opacity : 1;
         next(); break;
       }
       case 'sequence': { next(0); next(1); next(2); break; }
