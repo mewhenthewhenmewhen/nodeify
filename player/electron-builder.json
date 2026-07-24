@@ -1,14 +1,13 @@
 {
-  "appId": "com.nodeify.player",
+  "appId": "com.nodeify.game",
   "productName": "Game",
   "directories": {
-    "output": "../player-build"
+    "output": "..\\dist\\player-build"
   },
   "files": [
     "main.js",
     "preload.js",
-    "index.html",
-    "package.json"
+    "index.html"
   ],
   "win": {
     "target": "dir"
