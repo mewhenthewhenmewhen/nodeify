@@ -45,15 +45,21 @@
           <div class="panel-header">
             <div class="tab-bar">
               <button class="tab-btn active" data-tab="palette-content">Nodes</button>
+              <button class="tab-btn" data-tab="entities-content">Entities</button>
             </div>
             <div class="panel-actions">
               <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
               <button class="panel-detach" title="Detach">&#x279C;</button>
             </div>
           </div>
-          <div class="panel-body tab-contents" id="palette-content">
-            <input type="text" id="palette-search" placeholder="Filter nodes..." autocomplete="off">
-            <div id="palette-categories"></div>
+          <div class="panel-body tab-contents">
+            <div class="tab-content" id="palette-content">
+              <input type="text" id="palette-search" placeholder="Filter nodes..." autocomplete="off">
+              <div id="palette-categories"></div>
+            </div>
+            <div class="tab-content" id="entities-content" style="display:none">
+              <div id="entity-hierarchy"></div>
+            </div>
           </div>
         </div>
         <div class="resize-handle" data-direction="horizontal" data-target="left-dock"></div>
@@ -195,6 +201,7 @@
   <script src="editor/animation-timeline.js"></script>
   <script src="editor/find-replace.js"></script>
   <script src="editor/shortcuts-editor.js"></script>
+  <script src="editor/entity-hierarchy.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

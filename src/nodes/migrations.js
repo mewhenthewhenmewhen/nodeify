@@ -1,4 +1,4 @@
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 const MIGRATIONS = {
   1: (data) => {
@@ -51,6 +51,13 @@ const MIGRATIONS = {
     migrated.version = 3;
     return migrated;
   },
+
+  3: (data) => {
+    const migrated = { ...data };
+    migrated.sceneEntities = [];
+    migrated.version = 4;
+    return migrated;
+  },
 };
 
 function migrateSaveData(data) {
@@ -82,7 +89,7 @@ function migrateSaveData(data) {
   return migrated;
 }
 
-function createSaveData(graph, settings, assets) {
+function createSaveData(graph, settings, assets, sceneEntities) {
   return {
     version: SAVE_VERSION,
     nodes: graph.nodes.map(n => ({
@@ -99,6 +106,35 @@ function createSaveData(graph, settings, assets) {
       toPort: c.toPort,
     })),
     nextNodeId: graph.nextNodeId,
+    sceneEntities: (sceneEntities || []).map(e => ({
+      id: e.id,
+      name: e.name,
+      shape: e.shape,
+      x: e.x,
+      y: e.y,
+      width: e.width,
+      height: e.height,
+      color: e.color,
+      tags: e.tags,
+      visible: e.visible,
+      opacity: e.opacity,
+      rotation: e.rotation,
+      scaleX: e.scaleX,
+      scaleY: e.scaleY,
+      velocityX: e.velocityX,
+      velocityY: e.velocityY,
+      layer: e.layer,
+      dimension: e.dimension,
+      z: e.z,
+      depth: e.depth,
+      fontSize: e.fontSize,
+      text: e.text,
+      border: e.border,
+      borderColor: e.borderColor,
+      borderWidth: e.borderWidth,
+      image: e.image,
+      graph: e.graph,
+    })),
     settings: settings || {},
     assets: assets || [],
   };

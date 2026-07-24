@@ -32,6 +32,7 @@
   const animationTimeline = new AnimationTimeline(null);
   const findReplace = new FindReplace(graph, editor);
   const shortcutsEditor = new ShortcutsEditor();
+  const entityHierarchy = new EntityHierarchy(document.getElementById('entity-hierarchy'));
 
   let isRunning = false;
   let playInterval = null;
@@ -41,6 +42,11 @@
   let comments = [];
   let nextGroupId = 1;
   let nextCommentId = 1;
+  let activeGraphTarget = 'scene';
+  let activeEntityId = null;
+  let savedNodes = [];
+  let savedConnections = [];
+  let savedNextNodeId = 0;
 
   window._nodeifyApp = {
     graph, engine, editor, undoManager, selection, clipboard,
@@ -48,6 +54,7 @@
     assets, output, projectSettings, themeManager, exportManager,
     launcher, minimap, isRunning: () => isRunning,
     startGame, stopGame, stepGame, execNode, snapEnabled: () => snapEnabled,
+    entityHierarchy,
   };
 
   // ===== PALETTE =====
@@ -95,6 +102,62 @@
   }
 
   document.getElementById('palette-search').addEventListener('input', (e) => buildPalette(e.target.value));
+
+  // ===== ENTITY HIERARCHY GRAPH SWITCHING =====
+  function switchToEntityGraph(entity) {
+    if (activeGraphTarget === 'entity' && activeEntityId === (entity ? entity.id : null)) return;
+
+    if (activeGraphTarget === 'scene' && !activeEntityId) {
+      savedNodes = graph.nodes;
+      savedConnections = graph.connections;
+      savedNextNodeId = graph.nextNodeId;
+    } else if (activeGraphTarget === 'entity' && activeEntityId !== null) {
+      const prev = entityHierarchy.getEntity(activeEntityId);
+      if (prev) {
+        prev.graph = { nodes: graph.nodes, connections: graph.connections, nextNodeId: graph.nextNodeId };
+      }
+    }
+
+    if (entity) {
+      activeGraphTarget = 'entity';
+      activeEntityId = entity.id;
+      graph.nodes = entity.graph.nodes || [];
+      graph.connections = entity.graph.connections || [];
+      graph.nextNodeId = entity.graph.nextNodeId || 0;
+    } else {
+      activeGraphTarget = 'scene';
+      activeEntityId = null;
+      graph.nodes = savedNodes;
+      graph.connections = savedConnections;
+      graph.nextNodeId = savedNextNodeId;
+    }
+
+    editor.clearAll();
+    for (const node of graph.nodes) editor.addNodeElement(node);
+    editor.renderConnections();
+    editor._updatePortStates();
+    selection.deselectAll();
+    propsPanel.clear();
+    minimap.render();
+
+    document.getElementById('status-text').textContent = entity
+      ? `Editing: ${entity.name}` : 'Scene Script';
+  }
+
+  entityHierarchy.onEntitySelect = (entity) => switchToEntityGraph(entity);
+
+  // Tab switching for left dock (Nodes / Entities)
+  const leftDockTabs = document.querySelectorAll('#palette-panel .tab-btn');
+  leftDockTabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      leftDockTabs.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tabId = btn.dataset.tab;
+      document.querySelectorAll('#palette-panel .tab-content').forEach(tc => {
+        tc.style.display = tc.id === tabId ? '' : 'none';
+      });
+    });
+  });
 
   // ===== DRAG & DROP =====
   document.getElementById('editor-container').addEventListener('dragover', (e) => {
@@ -379,6 +442,28 @@
   }, true);
 
   // ===== EXECUTION =====
+  function execNodeOnGraph(nodeId, targetGraph) {
+    const node = targetGraph.nodes.find(n => n.id === nodeId);
+    if (!node) return;
+
+    const next = (port) => {
+      if (port !== undefined) {
+        for (const t of targetGraph.getExecTargets(nodeId, port)) execNodeOnGraph(t, targetGraph);
+        return;
+      }
+      const def = NODE_DEFS[node.type] || EXTENSION_NODES[node.type];
+      if (def && def.outputs) {
+        def.outputs.forEach((out, i) => {
+          if (out.type === 'exec') {
+            for (const t of targetGraph.getExecTargets(nodeId, i)) execNodeOnGraph(t, targetGraph);
+          }
+        });
+      }
+    };
+
+    execNodeSwitch(node, targetGraph, next);
+  }
+
   function execNode(nodeId) {
     const node = graph.nodes.find(n => n.id === nodeId);
     if (!node) return;
@@ -400,6 +485,10 @@
       }
     };
 
+    execNodeSwitch(node, graph, next);
+  }
+
+   function execNodeSwitch(node, targetGraph, next) {
     switch (node.type) {
       case 'on_start': next(); break;
       case 'on_update': next(); break;
@@ -414,14 +503,14 @@
       }
       case 'on_timer': {
         const k = `timer_${nodeId}`;
-        if (!graph.timers[k]) graph.timers[k] = 0;
-        graph.timers[k] += engine.deltaTime;
-        if (graph.timers[k] >= (node.props.interval || 1)) { graph.timers[k] = 0; next(); }
+        if (!targetGraph.timers[k]) targetGraph.timers[k] = 0;
+        targetGraph.timers[k] += engine.deltaTime;
+        if (targetGraph.timers[k] >= (node.props.interval || 1)) { targetGraph.timers[k] = 0; next(); }
         break;
       }
       case 'on_collision': {
-        const tagA = graph.getNodeOutput(nodeId, 0) || '';
-        const tagB = graph.getNodeOutput(nodeId, 1) || '';
+        const tagA = targetGraph.getNodeOutput(nodeId, 0) || '';
+        const tagB = targetGraph.getNodeOutput(nodeId, 1) || '';
         for (const [a, b] of engine.entities.findAllCollisions()) {
           if ((!tagA || a.tags.includes(tagA)) && (!tagB || b.tags.includes(tagB))) next(2);
         }
@@ -430,15 +519,15 @@
       case 'on_receive': {
         const ch = node.props.channel || 'main';
         const k = `recv_${ch}_${nodeId}`;
-        if (graph.onceFlags[k]) {
-          graph.onceFlags[k] = false;
+        if (targetGraph.onceFlags[k]) {
+          targetGraph.onceFlags[k] = false;
           next();
         }
         break;
       }
       case 'create_entity': {
-        const xVal = graph.getNodeOutput(nodeId, 1);
-        const yVal = graph.getNodeOutput(nodeId, 2);
+        const xVal = targetGraph.getNodeOutput(nodeId, 1);
+        const yVal = targetGraph.getNodeOutput(nodeId, 2);
         engine.entities.create({
           shape: node.props.shape, x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
           width: node.props.width, height: node.props.height, color: node.props.color, name: node.props.name,
@@ -446,9 +535,9 @@
         next(); break;
       }
       case 'create_3d_entity': {
-        const xVal = graph.getNodeOutput(nodeId, 1);
-        const yVal = graph.getNodeOutput(nodeId, 2);
-        const zVal = graph.getNodeOutput(nodeId, 3);
+        const xVal = targetGraph.getNodeOutput(nodeId, 1);
+        const yVal = targetGraph.getNodeOutput(nodeId, 2);
+        const zVal = targetGraph.getNodeOutput(nodeId, 3);
         engine.entities.create({
           dimension: '3d', shape: node.props.shape || 'cube',
           x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100, z: typeof zVal === 'number' ? zVal : 100,
@@ -457,9 +546,9 @@
         next(); break;
       }
       case 'create_text': {
-        const xVal = graph.getNodeOutput(nodeId, 1);
-        const yVal = graph.getNodeOutput(nodeId, 2);
-        const textVal = graph.getNodeOutput(nodeId, 3);
+        const xVal = targetGraph.getNodeOutput(nodeId, 1);
+        const yVal = targetGraph.getNodeOutput(nodeId, 2);
+        const textVal = targetGraph.getNodeOutput(nodeId, 3);
         engine.entities.create({
           shape: 'text', x: typeof xVal === 'number' ? xVal : 100, y: typeof yVal === 'number' ? yVal : 100,
           color: node.props.color, fontSize: node.props.fontSize, text: textVal !== undefined ? String(textVal) : '', name: node.props.name,
@@ -467,29 +556,29 @@
         next(); break;
       }
       case 'destroy_entity': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') engine.entities.destroy(ent.id);
         next(); break;
       }
       case 'set_property': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const val = graph.getNodeOutput(nodeId, 2);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const val = targetGraph.getNodeOutput(nodeId, 2);
         if (ent && typeof ent === 'object') ent[node.props.property] = val;
         next(); break;
       }
       case 'add_tag': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') engine.entities.addTag(ent.id, node.props.tag);
         next(); break;
       }
       case 'if_else': {
-        const cond = graph.getNodeOutput(nodeId, 1);
+        const cond = targetGraph.getNodeOutput(nodeId, 1);
         next(cond ? 0 : 1); break;
       }
       case 'move': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const dx = graph.getNodeOutput(nodeId, 2);
-        const dy = graph.getNodeOutput(nodeId, 3);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const dx = targetGraph.getNodeOutput(nodeId, 2);
+        const dy = targetGraph.getNodeOutput(nodeId, 3);
         if (ent && typeof ent === 'object') {
           ent.x += typeof dx === 'number' ? dx : 0;
           ent.y += typeof dy === 'number' ? dy : 0;
@@ -497,9 +586,9 @@
         next(); break;
       }
       case 'set_position': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const xVal = graph.getNodeOutput(nodeId, 2);
-        const yVal = graph.getNodeOutput(nodeId, 3);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const xVal = targetGraph.getNodeOutput(nodeId, 2);
+        const yVal = targetGraph.getNodeOutput(nodeId, 3);
         if (ent && typeof ent === 'object') {
           if (typeof xVal === 'number') ent.x = xVal;
           if (typeof yVal === 'number') ent.y = yVal;
@@ -507,9 +596,9 @@
         next(); break;
       }
       case 'set_velocity': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const vx = graph.getNodeOutput(nodeId, 2);
-        const vy = graph.getNodeOutput(nodeId, 3);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const vx = targetGraph.getNodeOutput(nodeId, 2);
+        const vy = targetGraph.getNodeOutput(nodeId, 3);
         if (ent && typeof ent === 'object') {
           ent.velocityX = typeof vx === 'number' ? vx : 0;
           ent.velocityY = typeof vy === 'number' ? vy : 0;
@@ -517,13 +606,13 @@
         next(); break;
       }
       case 'rotate': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const deg = graph.getNodeOutput(nodeId, 2);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const deg = targetGraph.getNodeOutput(nodeId, 2);
         if (ent && typeof ent === 'object') ent.rotation += typeof deg === 'number' ? deg : 0;
         next(); break;
       }
       case 'bounce_screen': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') {
           if (ent.x <= 0 || ent.x + ent.width >= engine.renderer.scene.width) {
             ent.velocityX *= -1;
@@ -537,20 +626,20 @@
         next(); break;
       }
       case 'set_background': {
-        const color = graph.getNodeOutput(nodeId, 1) || node.props.color;
+        const color = targetGraph.getNodeOutput(nodeId, 1) || node.props.color;
         engine.renderer.scene.background = color;
         next(); break;
       }
       case 'set_color': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const color = graph.getNodeOutput(nodeId, 2) || node.props.color;
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const color = targetGraph.getNodeOutput(nodeId, 2) || node.props.color;
         if (ent && typeof ent === 'object') ent.color = color;
         next(); break;
       }
       case 'set_scale': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const sx = graph.getNodeOutput(nodeId, 2);
-        const sy = graph.getNodeOutput(nodeId, 3);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const sx = targetGraph.getNodeOutput(nodeId, 2);
+        const sy = targetGraph.getNodeOutput(nodeId, 3);
         if (ent && typeof ent === 'object') {
           ent.scaleX = typeof sx === 'number' ? sx : 1;
           ent.scaleY = typeof sy === 'number' ? sy : 1;
@@ -558,33 +647,33 @@
         next(); break;
       }
       case 'set_visibility': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const vis = graph.getNodeOutput(nodeId, 2);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const vis = targetGraph.getNodeOutput(nodeId, 2);
         if (ent && typeof ent === 'object') ent.visible = vis !== false && vis !== 0;
         next(); break;
       }
       case 'sequence': { next(0); next(1); next(2); break; }
       case 'delay': {
         const k = `delay_${nodeId}`;
-        if (!graph.timers[k]) graph.timers[k] = 0;
-        graph.timers[k] += engine.deltaTime;
-        if (graph.timers[k] >= (node.props.seconds || 1)) { graph.timers[k] = 0; next(); }
+        if (!targetGraph.timers[k]) targetGraph.timers[k] = 0;
+        targetGraph.timers[k] += engine.deltaTime;
+        if (targetGraph.timers[k] >= (node.props.seconds || 1)) { targetGraph.timers[k] = 0; next(); }
         break;
       }
       case 'for_loop': {
         const k = `loop_${nodeId}`;
-        if (!graph.timers[k]) graph.timers[k] = 0;
-        if (graph.timers[k] < (node.props.count || 10)) { next(0); graph.timers[k]++; }
-        else { graph.timers[k] = 0; next(1); }
+        if (!targetGraph.timers[k]) targetGraph.timers[k] = 0;
+        if (targetGraph.timers[k] < (node.props.count || 10)) { next(0); targetGraph.timers[k]++; }
+        else { targetGraph.timers[k] = 0; next(1); }
         break;
       }
       case 'do_once': {
         const k = `once_${nodeId}`;
-        if (!graph.onceFlags[k]) { graph.onceFlags[k] = true; next(); }
+        if (!targetGraph.onceFlags[k]) { targetGraph.onceFlags[k] = true; next(); }
         break;
       }
       case 'set_variable': {
-        const val = graph.getNodeOutput(nodeId, 1);
+        const val = targetGraph.getNodeOutput(nodeId, 1);
         engine.variables[node.props.name] = val !== undefined ? val : node.props.value;
         next(); break;
       }
@@ -598,14 +687,14 @@
         next(); break;
       }
       case 'set_camera': {
-        const xVal = graph.getNodeOutput(nodeId, 1);
-        const yVal = graph.getNodeOutput(nodeId, 2);
+        const xVal = targetGraph.getNodeOutput(nodeId, 1);
+        const yVal = targetGraph.getNodeOutput(nodeId, 2);
         if (typeof xVal === 'number') engine.renderer.camera.x = xVal;
         if (typeof yVal === 'number') engine.renderer.camera.y = yVal;
         next(); break;
       }
       case 'camera_follow': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') {
           engine.renderer.camera.x = ent.x + ent.width / 2;
           engine.renderer.camera.y = ent.y + ent.height / 2;
@@ -622,7 +711,7 @@
         next(); break;
       }
       case 'add_rigid_body': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') {
           engine.physics.addBody(ent, {
             mass: Number(node.props.mass) || 1,
@@ -634,7 +723,7 @@
         next(); break;
       }
       case 'add_collider': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') {
           const body = engine.physics.getBody(ent.id);
           if (body) {
@@ -646,35 +735,35 @@
         next(); break;
       }
       case 'apply_force': {
-        const ent = graph.getNodeOutput(nodeId, 1);
-        const fx = graph.getNodeOutput(nodeId, 2);
-        const fy = graph.getNodeOutput(nodeId, 3);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
+        const fx = targetGraph.getNodeOutput(nodeId, 2);
+        const fy = targetGraph.getNodeOutput(nodeId, 3);
         if (ent && typeof ent === 'object') {
           engine.physics.applyForce(ent.id, typeof fx === 'number' ? fx : 0, typeof fy === 'number' ? fy : 0);
         }
         next(); break;
       }
       case 'raycast': {
-        const sx = graph.getNodeOutput(nodeId, 1) || 0;
-        const sy = graph.getNodeOutput(nodeId, 2) || 0;
-        const ex = graph.getNodeOutput(nodeId, 3) || 0;
-        const ey = graph.getNodeOutput(nodeId, 4) || 0;
+        const sx = targetGraph.getNodeOutput(nodeId, 1) || 0;
+        const sy = targetGraph.getNodeOutput(nodeId, 2) || 0;
+        const ex = targetGraph.getNodeOutput(nodeId, 3) || 0;
+        const ey = targetGraph.getNodeOutput(nodeId, 4) || 0;
         const hit = engine.physics.raycast(sx, sy, ex, ey);
         if (hit) {
-          graph.onceFlags[`raycast_hit_${nodeId}`] = hit.entity;
-          graph.onceFlags[`raycast_x_${nodeId}`] = hit.x;
-          graph.onceFlags[`raycast_y_${nodeId}`] = hit.y;
+          targetGraph.onceFlags[`raycast_hit_${nodeId}`] = hit.entity;
+          targetGraph.onceFlags[`raycast_x_${nodeId}`] = hit.x;
+          targetGraph.onceFlags[`raycast_y_${nodeId}`] = hit.y;
         } else {
-          graph.onceFlags[`raycast_hit_${nodeId}`] = null;
-          graph.onceFlags[`raycast_x_${nodeId}`] = 0;
-          graph.onceFlags[`raycast_y_${nodeId}`] = 0;
+          targetGraph.onceFlags[`raycast_hit_${nodeId}`] = null;
+          targetGraph.onceFlags[`raycast_x_${nodeId}`] = 0;
+          targetGraph.onceFlags[`raycast_y_${nodeId}`] = 0;
         }
         next(); break;
       }
 
       // Extension: Animation
       case 'play_animation': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         const animName = node.props.animation || 'default';
         const animData = animationTimeline.animations[animName];
         if (animData && ent && typeof ent === 'object') {
@@ -686,20 +775,20 @@
         next(); break;
       }
       case 'add_tween': {
-        const ent = graph.getNodeOutput(nodeId, 1);
+        const ent = targetGraph.getNodeOutput(nodeId, 1);
         if (ent && typeof ent === 'object') {
           const prop = node.props.property || 'x';
           const from = Number(node.props.from) || 0;
           const to = Number(node.props.to) || 100;
           const dur = Number(node.props.duration) || 1;
           const k = `tween_${nodeId}`;
-          if (!graph.timers[k]) graph.timers[k] = 0;
-          graph.timers[k] += engine.deltaTime;
-          const t = Math.min(1, graph.timers[k] / dur);
+          if (!targetGraph.timers[k]) targetGraph.timers[k] = 0;
+          targetGraph.timers[k] += engine.deltaTime;
+          const t = Math.min(1, targetGraph.timers[k] / dur);
           const eased = animationTimeline._applyEasing(t, node.props.easing || 'linear');
           ent[prop] = from + (to - from) * eased;
           if (t >= 1) {
-            graph.timers[k] = 0;
+            targetGraph.timers[k] = 0;
             next(1);
             return;
           }
@@ -714,14 +803,14 @@
         const ts = Number(node.props.tileSize) || 32;
         const name = `tilemap_${nodeId}`;
         tileMapEditor.createTileMap(name, tw, th, ts);
-        graph.onceFlags[`tilemap_${nodeId}`] = tileMapEditor.tileMaps[name];
+        targetGraph.onceFlags[`tilemap_${nodeId}`] = tileMapEditor.tileMaps[name];
         next(0); break;
       }
       case 'paint_tile': {
-        const tm = graph.getNodeOutput(nodeId, 1);
+        const tm = targetGraph.getNodeOutput(nodeId, 1);
         if (tm && tm.tiles) {
-          const tx = Number(graph.getNodeOutput(nodeId, 2)) || Number(node.props.tileX) || 0;
-          const ty = Number(graph.getNodeOutput(nodeId, 3)) || Number(node.props.tileY) || 0;
+          const tx = Number(targetGraph.getNodeOutput(nodeId, 2)) || Number(node.props.tileX) || 0;
+          const ty = Number(targetGraph.getNodeOutput(nodeId, 3)) || Number(node.props.tileY) || 0;
           const tId = Number(node.props.tileId) || 0;
           tileMapEditor.paintTile(tm.name, tx, ty, tId);
         }
@@ -736,10 +825,10 @@
         const spread = Number(node.props.spread) || 360;
         const color = node.props.color || '#ffffff';
         const emitterKey = `emitter_${nodeId}`;
-        if (!graph.onceFlags[emitterKey]) {
-          graph.onceFlags[emitterKey] = { particles: [], timer: 0 };
+        if (!targetGraph.onceFlags[emitterKey]) {
+          targetGraph.onceFlags[emitterKey] = { particles: [], timer: 0 };
         }
-        const emitter = graph.onceFlags[emitterKey];
+        const emitter = targetGraph.onceFlags[emitterKey];
         emitter.timer += engine.deltaTime;
         const interval = 1 / rate;
         while (emitter.timer >= interval && emitter.particles.length < maxP) {
@@ -766,16 +855,16 @@
 
       // Extension: Window
       case 'move_window': {
-        const x = graph.getNodeOutput(nodeId, 1);
-        const y = graph.getNodeOutput(nodeId, 2);
+        const x = targetGraph.getNodeOutput(nodeId, 1);
+        const y = targetGraph.getNodeOutput(nodeId, 2);
         if (window.electronAPI && typeof x === 'number' && typeof y === 'number') {
           try { window.electronAPI.moveWindow?.(x, y); } catch {}
         }
         next(); break;
       }
       case 'move_window_by': {
-        const dx = graph.getNodeOutput(nodeId, 1);
-        const dy = graph.getNodeOutput(nodeId, 2);
+        const dx = targetGraph.getNodeOutput(nodeId, 1);
+        const dy = targetGraph.getNodeOutput(nodeId, 2);
         if (window.electronAPI && typeof dx === 'number' && typeof dy === 'number') {
           try { window.electronAPI.moveWindowBy?.(dx, dy); } catch {}
         }
@@ -784,8 +873,8 @@
       case 'get_window_position': {
         const x = typeof window.screenX === 'number' ? window.screenX : 0;
         const y = typeof window.screenY === 'number' ? window.screenY : 0;
-        graph.onceFlags[`winX_${nodeId}`] = x;
-        graph.onceFlags[`winY_${nodeId}`] = y;
+        targetGraph.onceFlags[`winX_${nodeId}`] = x;
+        targetGraph.onceFlags[`winY_${nodeId}`] = y;
         next(); break;
       }
       case 'create_new_window': {
@@ -808,11 +897,11 @@
       }
       case 'transmit': {
         const ch = node.props.channel || 'main';
-        const val = graph.getNodeOutput(nodeId, 1);
+        const val = targetGraph.getNodeOutput(nodeId, 1);
         engine.scenes.transmit(ch, val);
-        for (const rn of graph.nodes) {
+        for (const rn of targetGraph.nodes) {
           if (rn.type === 'on_receive' && rn.props.channel === ch) {
-            graph.onceFlags[`recv_${ch}_${rn.id}`] = true;
+            targetGraph.onceFlags[`recv_${ch}_${rn.id}`] = true;
           }
         }
         next(); break;
@@ -837,6 +926,13 @@
     engine.inputManager.update();
     editor.clearHighlights();
     for (const node of graph.nodes.filter(n => n.type === 'on_update')) execNode(node.id);
+    for (const se of entityHierarchy.entities) {
+      if (se.graph && se.graph.nodes) {
+        for (const node of se.graph.nodes.filter(n => n.type === 'on_update')) {
+          execNodeOnGraph(node.id, se.graph);
+        }
+      }
+    }
     engine.physics.update(engine.deltaTime);
     engine.entities.update(engine.deltaTime);
 
@@ -889,7 +985,45 @@
     document.getElementById('status-text').textContent = 'Running';
     output.log('Game started');
     engine.focus();
+
+    for (const se of entityHierarchy.entities) {
+      const ent = engine.entities.create({
+        shape: se.shape,
+        x: se.x,
+        y: se.y,
+        width: se.width,
+        height: se.height,
+        color: se.color,
+        name: se.name,
+        tags: [...se.tags],
+        visible: se.visible,
+        opacity: se.opacity,
+        rotation: se.rotation,
+        scaleX: se.scaleX,
+        scaleY: se.scaleY,
+        layer: se.layer,
+        dimension: se.dimension,
+        z: se.z,
+        depth: se.depth,
+        fontSize: se.fontSize,
+        text: se.text,
+        border: se.border,
+        borderColor: se.borderColor,
+        borderWidth: se.borderWidth,
+        image: se.image,
+      });
+      se._engineEntity = ent;
+    }
+
     for (const node of graph.nodes.filter(n => n.type === 'on_start')) execNode(node.id);
+    for (const se of entityHierarchy.entities) {
+      if (se.graph && se.graph.nodes) {
+        for (const node of se.graph.nodes.filter(n => n.type === 'on_start')) {
+          execNodeOnGraph(node.id, se.graph);
+        }
+      }
+    }
+
     engine.renderer.beginFrame();
     engine.renderer.drawGrid();
     engine.renderer.drawOrigin();
@@ -905,12 +1039,18 @@
     engine.inputManager.stopGamepadPolling();
     engine.audio.stopAll();
     engine.physics.reset();
+    for (const se of entityHierarchy.entities) {
+      se._engineEntity = null;
+    }
     document.getElementById('btn-play').classList.remove('active');
     document.getElementById('status-text').textContent = 'Stopped';
     output.log('Game stopped');
     editor.clearHighlights();
     engine.reset();
     graph.resetTimers();
+    for (const se of entityHierarchy.entities) {
+      if (se.graph && se.graph.resetTimers) se.graph.resetTimers();
+    }
     engine.renderer.beginFrame();
     engine.renderer.drawGrid();
     engine.renderer.drawOrigin();
@@ -923,6 +1063,13 @@
     engine.time += engine.deltaTime;
     editor.clearHighlights();
     for (const node of graph.nodes.filter(n => n.type === 'on_update')) execNode(node.id);
+    for (const se of entityHierarchy.entities) {
+      if (se.graph && se.graph.nodes) {
+        for (const node of se.graph.nodes.filter(n => n.type === 'on_update')) {
+          execNodeOnGraph(node.id, se.graph);
+        }
+      }
+    }
     engine.entities.update(engine.deltaTime);
     engine.renderer.beginFrame();
     engine.renderer.drawGrid();
@@ -943,7 +1090,12 @@
 
   // ===== SAVE / LOAD =====
   function getProjectData() {
-    return createSaveData(graph, projectSettings.getData(), assets.getAssets());
+    const entityData = entityHierarchy.getData();
+    for (const e of entityData) {
+      const ent = entityHierarchy.getEntity(e.id);
+      if (ent) e.graph = ent.graph;
+    }
+    return createSaveData(graph, projectSettings.getData(), assets.getAssets(), entityData);
   }
 
   function loadProjectData(data) {
@@ -956,6 +1108,16 @@
       graph.nodes = migrated.nodes || [];
       graph.connections = migrated.connections || [];
       graph.nextNodeId = migrated.nextNodeId || 0;
+      savedNodes = graph.nodes;
+      savedConnections = graph.connections;
+      savedNextNodeId = graph.nextNodeId;
+      activeGraphTarget = 'scene';
+      activeEntityId = null;
+      if (migrated.sceneEntities) {
+        entityHierarchy.setData(migrated.sceneEntities);
+      } else {
+        entityHierarchy.setData([]);
+      }
       if (migrated.settings) { projectSettings.setData(migrated.settings); }
       if (migrated.assets) { assets.setAssets(migrated.assets); }
       editor.rebuildAll();
@@ -1077,6 +1239,7 @@
         if (confirm('Create new project? Unsaved changes will be lost.')) {
           stopGame(); editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0;
           groups = []; comments = []; undoManager.clear(); selection.deselectAll();
+          entityHierarchy.clear();
           editor.rebuildAll(); output.log('New project created');
         }
         break;
@@ -1178,7 +1341,7 @@
     switch (action) {
       case 'new':
         stopGame(); editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0;
-        undoManager.clear(); editor.rebuildAll(); output.log('New project created');
+        undoManager.clear(); entityHierarchy.clear(); editor.rebuildAll(); output.log('New project created');
         break;
       case 'open': loadProject(); break;
       case 'import': document.getElementById('file-input').click(); break;
@@ -1200,7 +1363,7 @@
 
   // ===== DEMOS =====
   function createDemoPlatformer() {
-    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0;
+    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0; entityHierarchy.clear();
     const n = (type, x, y, props) => graph.addNode(type, x, y, props || {});
     const c = (fn, fp, tn, tp) => graph.addConnection(fn, fp, tn, tp);
 
@@ -1243,7 +1406,7 @@
   }
 
   function createDemoShooter() {
-    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0;
+    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0; entityHierarchy.clear();
     const n = (type, x, y, props) => graph.addNode(type, x, y, props || {});
     const c = (fn, fp, tn, tp) => graph.addConnection(fn, fp, tn, tp);
     const onStart = n('on_start', 60, 40);
@@ -1257,7 +1420,7 @@
   }
 
   function createDemoParticles() {
-    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0;
+    editor.clearAll(); graph.nodes = []; graph.connections = []; graph.nextNodeId = 0; entityHierarchy.clear();
     const n = (type, x, y, props) => graph.addNode(type, x, y, props || {});
     const c = (fn, fp, tn, tp) => graph.addConnection(fn, fp, tn, tp);
     const onStart = n('on_start', 60, 40);
