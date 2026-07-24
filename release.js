@@ -12,13 +12,13 @@ function createRelease(version, notes) {
     name: `Nodeify v${version}`,
     body: notes,
     draft: false,
-    prerelease: false,
+    prerelease: true,
     generate_release_notes: false,
   });
   const tmpFile = path.join(__dirname, 'dist', '_release_body.json');
   fs.writeFileSync(tmpFile, body);
   const result = execSync(
-    `curl -sL -X POST "https://api.github.com/repos/${REPO}/RELEASES" -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" --data @${tmpFile}`,
+    `curl -sL -X POST "https://api.github.com/repos/${REPO}/releases" -H "Authorization: token ${TOKEN}" -H "Content-Type: application/json" --data @${tmpFile}`,
     { encoding: 'utf-8' }
   );
   fs.unlinkSync(tmpFile);
