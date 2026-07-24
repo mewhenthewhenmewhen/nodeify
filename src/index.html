@@ -1,214 +1,142 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nodeify</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app">
-    <div id="menu-bar"></div>
+    <div id="menubar">
+      <div class="menu-item" data-menu="file">File</div>
+      <div class="menu-item" data-menu="edit">Edit</div>
+      <div class="menu-item" data-menu="gameobject">GameObject</div>
+      <div class="menu-item" data-menu="component">Component</div>
+      <div class="menu-item" data-menu="window">Window</div>
+      <div class="menu-item" data-menu="help">Help</div>
+    </div>
 
     <div id="toolbar">
-      <div class="tb-group">
-        <button id="btn-play" class="tb-btn tb-play" title="Play (Ctrl+Enter)">
-          <svg width="12" height="12" viewBox="0 0 12 12"><polygon points="2,0 12,6 2,12" fill="currentColor"/></svg>
-          Play
-        </button>
-        <button id="btn-stop" class="tb-btn tb-stop" title="Stop (Ctrl+.)">
-          <svg width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" rx="1" fill="currentColor"/></svg>
-          Stop
-        </button>
-        <button id="btn-step" class="tb-btn" title="Step (Ctrl+])">
-          <svg width="12" height="12" viewBox="0 0 12 12"><polygon points="0,0 7,6 0,12" fill="currentColor"/><rect x="8" y="0" width="4" height="12" rx="1" fill="currentColor"/></svg>
-          Step
-        </button>
+      <div class="toolbar-section">
+        <button id="btn-play" class="toolbar-btn" title="Play (F5)">&#9654;</button>
+        <button id="btn-pause" class="toolbar-btn" title="Pause" disabled>&#10074;&#10074;</button>
+        <button id="btn-stop" class="toolbar-btn" title="Stop" disabled>&#9632;</button>
+        <button id="btn-step" class="toolbar-btn" title="Step" disabled>&#9197;</button>
       </div>
-      <div class="tb-sep"></div>
-      <div class="tb-group">
-        <button id="btn-save" class="tb-btn" title="Save (Ctrl+S)">
-          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M10 1H2a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1V3l-2-2zm-1 9H2V2h5v3h3v5z" fill="currentColor"/></svg>
-        </button>
-        <button id="btn-load" class="tb-btn" title="Open (Ctrl+O)">
-          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 3a1 1 0 011-1h3l1.5 1.5H10a1 1 0 011 1V9a1 1 0 01-1 1H2a1 1 0 01-1-1V3z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-        </button>
-        <button id="btn-export" class="tb-btn" title="Export">
-          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 0L2 4h3v5h2V4h3L6 0zM1 10v1a1 1 0 001 1h8a1 1 0 001-1v-1H1z" fill="currentColor"/></svg>
-        </button>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-section tools">
+        <button class="tool-btn active" data-tool="hand" title="Hand Tool (Q)">&#9995;</button>
+        <button class="tool-btn" data-tool="move" title="Move Tool (W)">&#8853;</button>
+        <button class="tool-btn" data-tool="rotate" title="Rotate Tool (E)">&#8635;</button>
+        <button class="tool-btn" data-tool="scale" title="Scale Tool (R)">&#8644;</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-section">
+        <div id="search-box">
+          <input type="text" id="search-input" placeholder="Search..." autocomplete="off">
+        </div>
+      </div>
+      <div class="toolbar-spacer"></div>
+      <div class="toolbar-section right">
+        <span id="project-name-display">Untitled</span>
+        <span class="toolbar-sep"></span>
+        <span id="status-info">Ready</span>
       </div>
     </div>
 
     <div id="workspace">
-      <div id="left-dock" class="dock-area">
-        <div id="palette-panel" class="dock-panel" data-panel-id="palette">
-          <div class="panel-header">
-            <div class="tab-bar">
-              <button class="tab-btn active" data-tab="palette-content">Nodes</button>
-              <button class="tab-btn" data-tab="entities-content">Entities</button>
-            </div>
-            <div class="panel-actions">
-              <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-              <button class="panel-detach" title="Detach">&#x279C;</button>
-            </div>
-          </div>
-          <div class="panel-body tab-contents">
-            <div class="tab-content" id="palette-content">
-              <input type="text" id="palette-search" placeholder="Filter nodes..." autocomplete="off">
-              <div id="palette-categories"></div>
-            </div>
-            <div class="tab-content" id="entities-content" style="display:none">
-              <div id="entity-hierarchy"></div>
-            </div>
+      <div id="left-panel">
+        <div class="panel-header">
+          <span>Hierarchy</span>
+          <div class="panel-header-actions">
+            <button id="btn-add-go" class="header-btn" title="Create Empty">&#43;</button>
           </div>
         </div>
-        <div class="resize-handle" data-direction="horizontal" data-target="left-dock"></div>
+        <div id="hierarchy-tree" tabindex="0"></div>
+        <div class="panel-footer">
+          <button id="btn-add-cube" class="footer-btn" title="Create Cube">&#9645; Cube</button>
+          <button id="btn-add-sphere" class="footer-btn" title="Create Sphere">&#9679; Sphere</button>
+          <button id="btn-add-plane" class="footer-btn" title="Create Plane">&#9644; Plane</button>
+        </div>
       </div>
 
-      <div id="center-area">
-        <div id="editor-region">
-          <div id="editor-container">
-            <canvas id="connection-canvas"></canvas>
-            <div id="node-editor"></div>
-            <div id="minimap-container"></div>
+      <div class="vsplitter" data-left="left-panel" data-right="center-panel"></div>
+
+      <div id="center-panel">
+        <div id="viewport-panel">
+          <div class="panel-tabs">
+            <button class="ptab active" data-view="scene">Scene</button>
+            <button class="ptab" data-view="game">Game</button>
           </div>
-          <div id="graph-placeholder" class="graph-placeholder">
-            <div class="graph-placeholder-inner">
-              <div class="graph-placeholder-icon">&#9670;</div>
-              <div class="graph-placeholder-title">No Graph Open</div>
-              <div class="graph-placeholder-hint">Select an entity in the hierarchy and attach or edit its graph</div>
+          <div id="viewport-wrapper">
+            <div id="game-viewport">
+              <div id="viewport-overlay">
+                <span>Scene View</span>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="resize-handle" data-direction="vertical" data-target="bottom-dock" data-sibling="editor-region"></div>
+        <div class="hsplitter" data-top="viewport-panel" data-bottom="bottom-panel"></div>
 
-        <div id="bottom-dock" class="dock-area dock-horizontal">
-          <div class="dock-panel" data-panel-id="game">
-            <div class="panel-header">
-              <div class="tab-bar">
-                <button class="tab-btn active" data-tab="game-content">Game View</button>
-              </div>
-              <div class="panel-actions">
-                <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-                <button class="panel-detach" title="Detach">&#x279C;</button>
-              </div>
+        <div id="bottom-panel">
+          <div class="panel-tabs">
+            <button class="ptab active" data-btab="console-tab">Console</button>
+            <button class="ptab" data-btab="graph-tab">Node Graph</button>
+            <button class="ptab" data-btab="project-tab">Project</button>
+          </div>
+          <div id="console-tab" class="btab active">
+            <div id="console-toolbar">
+              <button id="btn-clear-console" class="console-btn">Clear</button>
+              <label><input type="checkbox" id="console-auto-scroll" checked> Auto Scroll</label>
             </div>
-            <div class="panel-body tab-contents" id="game-content">
-              <div class="game-body">
-                <canvas id="game-canvas" width="800" height="600"></canvas>
-              </div>
+            <div id="console-output"></div>
+          </div>
+          <div id="graph-tab" class="btab">
+            <div id="node-editor">
+              <canvas id="connection-canvas"></canvas>
             </div>
           </div>
-          <div class="dock-panel" data-panel-id="assets">
-            <div class="panel-header">
-              <div class="tab-bar">
-                <button class="tab-btn active" data-tab="assets-content">Asset Browser</button>
-              </div>
-              <div class="panel-actions">
-                <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-                <button class="panel-detach" title="Detach">&#x279C;</button>
-              </div>
+          <div id="project-tab" class="btab">
+            <div id="project-files">
+              <div class="project-placeholder">No project files</div>
             </div>
-            <div class="panel-body tab-contents" id="assets-content"></div>
-          </div>
-          <div class="dock-panel" data-panel-id="output">
-            <div class="panel-header">
-              <div class="tab-bar">
-                <button class="tab-btn active" data-tab="output-content">Output</button>
-              </div>
-              <div class="panel-actions">
-                <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-                <button class="panel-detach" title="Detach">&#x279C;</button>
-              </div>
-            </div>
-            <div class="panel-body tab-contents" id="output-content"></div>
           </div>
         </div>
       </div>
 
-      <div class="resize-handle" data-direction="horizontal" data-target="right-dock" data-sibling="center-area"></div>
+      <div class="vsplitter" data-left="center-panel" data-right="right-panel"></div>
 
-      <div id="right-dock" class="dock-area">
-        <div class="dock-panel" data-panel-id="inspector">
-          <div class="panel-header">
-            <div class="tab-bar">
-              <button class="tab-btn active" data-tab="properties-content">Inspector</button>
-              <button class="tab-btn" data-tab="node-info-content">Info</button>
-            </div>
-            <div class="panel-actions">
-              <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-              <button class="panel-detach" title="Detach">&#x279C;</button>
-            </div>
-          </div>
-          <div class="panel-body tab-contents">
-            <div class="tab-content" id="properties-content">
-              <div class="prop-empty">Select a node to inspect</div>
-            </div>
-            <div class="tab-content" id="node-info-content" style="display:none">
-              <div class="prop-empty">Node documentation</div>
-            </div>
-          </div>
+      <div id="right-panel">
+        <div class="panel-header">
+          <span>Inspector</span>
         </div>
-        <div class="resize-handle" data-direction="vertical" data-target="inspector-vars"></div>
-        <div class="dock-panel" data-panel-id="variables" id="inspector-vars">
-          <div class="panel-header">
-            <div class="tab-bar">
-              <button class="tab-btn active" data-tab="vars-content">Variables</button>
-            </div>
-            <div class="panel-actions">
-              <button class="panel-collapse-btn" title="Collapse">&#9664;</button>
-            </div>
-          </div>
-          <div class="panel-body tab-contents" id="vars-content">
-            <div class="vars-list"></div>
-          </div>
+        <div id="inspector">
+          <div class="inspector-placeholder">Select a GameObject to inspect</div>
         </div>
       </div>
     </div>
 
-    <div id="statusbar">
-      <span id="status-text">Ready</span>
-      <span class="status-sep"></span>
-      <span id="zoom-level">100%</span>
-      <span class="status-sep"></span>
-      <span id="mouse-pos">0, 0</span>
-      <span class="status-spacer"></span>
-      <span class="status-hint" id="version-text">Nodeify</span>
+    <div id="status-bar">
+      <span id="status-left">Ready</span>
+      <span id="status-center"></span>
+      <span id="status-right">Nodeify v2.0.0-alpha.3</span>
     </div>
   </div>
 
-  <input type="file" id="file-input" accept=".json,.nodeify" style="display:none">
-
-  <script src="engine/renderer.js"></script>
-  <script src="engine/entities.js"></script>
-  <script src="engine/core.js"></script>
   <script src="engine/audio.js"></script>
   <script src="engine/input-manager.js"></script>
-  <script src="engine/physics.js"></script>
+  <script src="engine/entities.js"></script>
+  <script src="engine/renderer3d.js"></script>
+  <script src="engine/core.js"></script>
   <script src="nodes/definitions.js"></script>
-  <script src="nodes/graph.js"></script>
-  <script src="nodes/migrations.js"></script>
   <script src="nodes/extensions.js"></script>
+  <script src="nodes/graph.js"></script>
   <script src="editor/editor.js"></script>
-  <script src="editor/properties.js"></script>
-  <script src="editor/docking.js"></script>
-  <script src="editor/menus.js"></script>
-  <script src="editor/assets.js"></script>
-  <script src="editor/project-settings.js"></script>
   <script src="editor/undo.js"></script>
   <script src="editor/clipboard.js"></script>
   <script src="editor/context-menu.js"></script>
   <script src="editor/node-search.js"></script>
-  <script src="editor/minimap.js"></script>
-  <script src="editor/launcher.js"></script>
-  <script src="editor/themes.js"></script>
-  <script src="editor/export.js"></script>
-  <script src="editor/tilemap-editor.js"></script>
-  <script src="editor/animation-timeline.js"></script>
-  <script src="editor/find-replace.js"></script>
-  <script src="editor/shortcuts-editor.js"></script>
-  <script src="editor/entity-hierarchy.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

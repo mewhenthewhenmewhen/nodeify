@@ -1,83 +1,20 @@
 const EXTENSION_CATEGORIES = {
-  physics: { label: 'Physics', icon: '&#9881;', color: '#ff9800' },
   animation: { label: 'Animation', icon: '&#9654;', color: '#e91e63' },
-  tilemap: { label: 'Tile Map', icon: '&#9632;', color: '#795548' },
-  particles: { label: 'Particles', icon: '&#10047;', color: '#9c27b0' },
   window: { label: 'Window', icon: '&#9744;', color: '#607d8b' },
   data: { label: 'Data', icon: '&#8596;', color: '#00bcd4' },
   scene: { label: 'Scene', icon: '&#9655;', color: '#3f51b5' },
 };
 
 const EXTENSION_NODES = {
-  enable_physics: {
-    category: 'physics', label: 'Enable Physics', desc: 'Enable physics simulation with gravity',
-    inputs: [{ name: 'Exec', type: 'exec' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { gravityX: 0, gravityY: 980 },
-  },
-  add_rigid_body: {
-    category: 'physics', label: 'Add Rigid Body', desc: 'Make entity affected by physics',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Entity', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { mass: 1, friction: 0.3, restitution: 0.5, isStatic: false },
-  },
-  add_collider: {
-    category: 'physics', label: 'Add Collider', desc: 'Add collision shape to entity',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Entity', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { shape: 'box', width: 32, height: 32 },
-  },
-  apply_force: {
-    category: 'physics', label: 'Apply Force', desc: 'Apply force to a rigid body',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Entity', type: 'data' }, { name: 'Force X', type: 'data' }, { name: 'Force Y', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: {},
-  },
-  raycast: {
-    category: 'physics', label: 'Raycast', desc: 'Cast a ray and return first hit',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Start X', type: 'data' }, { name: 'Start Y', type: 'data' }, { name: 'End X', type: 'data' }, { name: 'End Y', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }, { name: 'Hit', type: 'data' }, { name: 'Hit X', type: 'data' }, { name: 'Hit Y', type: 'data' }],
-    props: {},
-  },
-  play_animation: {
-    category: 'animation', label: 'Play Animation', desc: 'Play keyframe animation on entity',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Entity', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { animation: 'default', speed: 1, loop: false },
-  },
   add_tween: {
     category: 'animation', label: 'Add Tween', desc: 'Interpolate a property over time',
     inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Entity', type: 'data' }],
     outputs: [{ name: 'Exec', type: 'exec' }, { name: 'On Complete', type: 'exec' }],
     props: { property: 'x', from: 0, to: 100, duration: 1, easing: 'linear' },
   },
-  create_tilemap: {
-    category: 'tilemap', label: 'Create Tile Map', desc: 'Create a grid-based tile map',
-    inputs: [{ name: 'Exec', type: 'exec' }],
-    outputs: [{ name: 'Exec', type: 'exec' }, { name: 'Tile Map', type: 'data' }],
-    props: { width: 16, height: 16, tileSize: 32 },
-  },
-  paint_tile: {
-    category: 'tilemap', label: 'Paint Tile', desc: 'Set a tile at grid position',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'Tile Map', type: 'data' }, { name: 'Tile X', type: 'data' }, { name: 'Tile Y', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { tileId: 0 },
-  },
-  add_emitter: {
-    category: 'particles', label: 'Add Emitter', desc: 'Create a particle emitter at origin',
-    inputs: [{ name: 'Exec', type: 'exec' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { maxParticles: 100, rate: 20, lifetime: 2, spread: 360, color: '#ffffff' },
-  },
   move_window: {
     category: 'window', label: 'Move Window', desc: 'Move the game window to position',
     inputs: [{ name: 'Exec', type: 'exec' }, { name: 'X', type: 'data' }, { name: 'Y', type: 'data' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: {},
-  },
-  move_window_by: {
-    category: 'window', label: 'Move Window By', desc: 'Move window by offset',
-    inputs: [{ name: 'Exec', type: 'exec' }, { name: 'DX', type: 'data' }, { name: 'DY', type: 'data' }],
     outputs: [{ name: 'Exec', type: 'exec' }],
     props: {},
   },
@@ -86,12 +23,6 @@ const EXTENSION_NODES = {
     inputs: [],
     outputs: [{ name: 'X', type: 'data' }, { name: 'Y', type: 'data' }],
     props: {},
-  },
-  create_new_window: {
-    category: 'window', label: 'Create New Window', desc: 'Open a new browser window',
-    inputs: [{ name: 'Exec', type: 'exec' }],
-    outputs: [{ name: 'Exec', type: 'exec' }],
-    props: { width: 800, height: 600, title: 'Nodeify Window' },
   },
   get_scene: {
     category: 'scene', label: 'Get Scene', desc: 'Get the current scene name',
